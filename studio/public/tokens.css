@@ -1,0 +1,230 @@
+/* 스튜디오 디자인 토큰 — 라이트(Paper) UI. 수치·색은 여기에만 */
+
+@font-face {
+  font-family: "MaruBuri";
+  src: url("./fonts/MaruBuri-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "MaruBuri";
+  src: url("./fonts/MaruBuri-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("./fonts/Pretendard-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("./fonts/Pretendard-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("./fonts/Pretendard-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("./fonts/Pretendard-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("./fonts/Pretendard-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("./fonts/Pretendard-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* light — 현행 스튜디오 밝은 모드 */
+:root,
+[data-mode="light"] {
+  --color-bg: #f4f2ec;
+  --color-panel: #ffffff;
+  --color-raised: #faf9f6;
+  --color-input: #ffffff;
+  --color-tab-idle: #ebe8e1;
+  --color-border: rgba(27, 26, 24, 0.08);
+  --color-border-accent: rgba(214, 58, 47, 0.45);
+  --color-text: #1b1a18;
+  --color-muted: #6e6a63;
+  --color-faint: #9a958c;
+  --color-gold: #d63a2f;
+  --color-gold-hover: #c43329;
+  --color-gold-soft: rgba(214, 58, 47, 0.14);
+  --color-success: #5a7a4a;
+  --color-warn: #d4893a;
+  --color-danger: #d63a2f;
+  --color-on-gold: #ffffff;
+  --color-overlay: rgba(27, 26, 24, 0.55);
+  --color-noise-opacity: 0.02;
+  --color-safe-dash: rgba(214, 58, 47, 0.35);
+  --color-btn: #1b1a18;
+  --color-btn-text: #ffffff;
+  --color-btn-hover: #2a2826;
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --err-text: #8a2a22;
+  --danger-soft: rgba(214, 58, 47, 0.08);
+  --danger-row: rgba(214, 58, 47, 0.06);
+  --danger-line: rgba(214, 58, 47, 0.12);
+  --danger-border-soft: rgba(214, 58, 47, 0.45);
+  --success-border-soft: rgba(90, 122, 74, 0.4);
+  --overlay-top: rgba(13, 12, 11, 0.35);
+  --overlay-bottom: rgba(13, 12, 11, 0.9);
+}
+
+/* dark — 스튜디오 어두운 모드 */
+[data-mode="dark"] {
+  --color-bg: #0e0d0c;
+  --color-panel: #161513;
+  --color-raised: #1d1b19;
+  --color-input: #121110;
+  --color-tab-idle: #1a1816;
+  --color-border: rgba(237, 230, 216, 0.08);
+  --color-border-accent: rgba(196, 154, 69, 0.45);
+  --color-text: #ede6d8;
+  --color-muted: #9a9184;
+  --color-faint: #8a8278;
+  --color-gold: #c49a45;
+  --color-gold-hover: #d4ab55;
+  --color-gold-soft: rgba(196, 154, 69, 0.22);
+  --color-success: #7a9a68;
+  --color-warn: #d4893a;
+  --color-danger: #c45a4a;
+  --color-on-gold: #1b1a18;
+  --color-overlay: rgba(13, 12, 11, 0.7);
+  --color-noise-opacity: 0.04;
+  --color-safe-dash: rgba(196, 154, 69, 0.4);
+  --color-btn: #c49a45;
+  --color-btn-text: #1b1a18;
+  --color-btn-hover: #d4ab55;
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --err-text: #e8a090;
+  --danger-soft: rgba(196, 90, 74, 0.12);
+  --danger-row: rgba(196, 90, 74, 0.08);
+  --danger-line: rgba(196, 90, 74, 0.18);
+  --danger-border-soft: rgba(196, 90, 74, 0.45);
+  --success-border-soft: rgba(122, 154, 104, 0.4);
+  --overlay-top: rgba(13, 12, 11, 0.35);
+  --overlay-bottom: rgba(13, 12, 11, 0.9);
+}
+
+:root {
+  --font-display: "Pretendard", "Apple SD Gothic Neo", sans-serif;
+  --font-ui: "Pretendard", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-md: 15px;
+  --font-size-lg: 17px;
+  --font-size-xl: 22px;
+  --font-size-2xl: 30px;
+  --line-height-body: 1.6;
+  --line-height-tight: 1.35;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+  --font-weight-display: 800;
+
+  /* 8배수 + 명시 요청 12 */
+  --space-1: 8px;
+  --space-1-5: 12px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 48px;
+  --space-half: 4px;
+  --gap-btn: 12px;
+  --gap-section: 32px;
+  --gap-inner: 16px;
+  --gap-title-chip: 12px;
+
+  --radius-sm: 8px;
+  --radius-lg: 14px;
+  --radius-tab: 10px;
+  --radius-pill: 999px;
+
+  --sidebar-width: 268px;
+  --content-max: 1280px;
+  --btn-height: 40px;
+  --focus-ring: 2px;
+  --chip-h: 24px;
+  --chip-pad-x: 10px;
+  --card-pad: 16px;
+  --progress-h: 8px;
+  --dot-size: 8px;
+  --safe-feed-inset: 96px;
+  --safe-vert-top: 250px;
+  --safe-vert-bottom: 380px;
+
+  --duration: 150ms;
+  --ease: ease;
+
+  --control-size: 16px;
+  --slider-track-h: 4px;
+  --slider-thumb: 14px;
+  --step-dot: 22px;
+  --toast-offset: 24px;
+  --toast-z: 40;
+  --lightbox-z: 50;
+  --line-num-w: 40px;
+  --editor-min-h: 320px;
+  --drop-min-h: 200px;
+  --drop-h: 200px;
+  --preview-h: 300px;
+  --select-max: 420px;
+  --select-list-max: 280px;
+  --log-max-h: 280px;
+  --week-bar-h: 88px;
+  --thumb-feed-w: 96px;
+  --gallery-min: 180px;
+  --switch-w: 40px;
+  --switch-h: 24px;
+  --switch-knob: 18px;
+  --toast-min: 220px;
+  --toast-max: 360px;
+  --lightbox-img-max: 720px;
+  --noise-tile: 180px;
+  --check-w: 6px;
+  --check-h: 10px;
+  --check-border: 2px;
+  --chevron: 5px;
+  --current-dot: 6px;
+  --outline-offset: 2px;
+  --outline-offset-slider: 4px;
+  --btn-compact-delta: 4px;
+  --hairline: 1px;
+  --a11y-hide: 1px;
+  --design-min-h: 88px;
+  --media-black: #000;
+  --file-tab-shift: 2px;
+  --video-max: 280px;
+}

@@ -1,0 +1,20 @@
+{
+  "handle": "@handle",
+  "defaultTheme": "night",
+  "defaultTypo": {
+    "fontFamily": "nanumgothic",
+    "titleWeight": 700,
+    "bodyWeight": 700,
+    "titleLineHeight": 1.32,
+    "bodyLineHeight": 1.6,
+    "letterSpacing": -0.02,
+    "titleSizeScale": 1.05,
+    "bodySizeScale": 1.05
+  },
+  "weekMeta": {
+    "2027-01-04": {
+      "theme": "예배란 무엇인가 — 영광의 배송 사고를 멈추라",
+      "focusMode": false
+    }
+  }
+}

@@ -1,0 +1,30 @@
+---
+description: 카드뉴스 브랜드·레이아웃 규칙. 디자인/템플릿/테마/배경/렌더 수정 시 항상 적용.
+globs:
+  - src/**
+  - docs/**
+  - studio/**
+  - posts/**
+alwaysApply: true
+---
+
+# 브랜드 규칙 (요약)
+
+상세는 `docs/brand-rules.md`. 카드 수치는 `src/theme.ts`, 스튜디오 색은 `tokens.css`.
+
+## 필수 (기본 = night)
+
+- 제목·본문: MaruBuri. 라벨: Pretendard. 말씀: MaruBuri 700.
+- 원어(night): Noto Serif / Noto Serif Hebrew. (paper: Noto Sans / Noto Sans Hebrew 900)
+- 기울임 금지. 이모지·장식 아이콘 금지.
+- night: bg `#121110` text `#EDE6D8` sub `#9A9184` accent `#C49A45`
+- paper(선택): bg `#F1EEE7` ink `#1B1A18` accent `#D63A2F` — 하단 컬러 띠, mark 금지
+- 안전 영역: 4:5 사방 96px / 세로 위 250·아래 380
+- 텍스트·조상에 `overflow:hidden`, 고정 height/max-height, line-clamp, clip-path, mask 금지
+- night 배경: 전면 흑백·어둡게(표지 0.55 / 본문 0.2). 필터 공식은 `src/bgFilter.ts`
+- paper 배경: 컬러 유지, cover/closing 하단 띠만
+
+## 수정 범위 (스튜디오 수정 요청)
+
+- `src/`와 `docs/`만 수정 가능
+- `posts/`, `assets/`는 절대 수정·삭제 금지 (명시적 허용 시 예외)
