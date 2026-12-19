@@ -51,7 +51,7 @@
       key: "reels",
       label: "릴스 (2030)",
       short: "릴스",
-      badge: "1080×1920 단일 모션 · 약 19.2초 · 무음. 쇼츠·틱톡과 같은 파일",
+      badge: "피드와 다른 큰글씨 릴스 · 1080×1920 · 무음. 쇼츠·틱톡과 같은 파일",
     },
     {
       key: "tiktok",
@@ -2223,7 +2223,7 @@
     return `<div class="master-reel">
       <video class="media media--reel" controls preload="metadata" src="${escapeHtml(src)}"></video>
       <a class="btn btn--primary" href="${escapeHtml(data.reels)}" download="${escapeHtml(file)}">마스터 영상 다운로드</a>
-      <p class="kit-hint">1080×1920 · 약 19.2초 · 무음. 쇼츠·틱톡은 같은 파일을 사용합니다.</p>
+      <p class="kit-hint">피드 카드와 다른 큰글씨 릴스 · 1080×1920 · 무음. 쇼츠·틱톡은 같은 파일을 사용합니다.</p>
     </div>`;
   }
 

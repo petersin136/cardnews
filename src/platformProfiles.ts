@@ -61,7 +61,7 @@ export const PLATFORM_PROFILES: Record<PlatformId, PlatformProfile> = {
     label: "릴스 (2030)",
     short: "릴스",
     ageBand: "2030",
-    badge: "1080×1920 단일 모션 · 약 19.2초 · 무음. 쇼츠·틱톡과 같은 파일",
+    badge: "피드와 다른 큰글씨 릴스 · 1080×1920 · 무음. 쇼츠·틱톡과 같은 파일",
     layoutMode: "vertical",
     typo: {},
     textAlign: "start",

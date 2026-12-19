@@ -922,7 +922,7 @@ async function main() {
     path.join(dirs.reels, "style.json"),
     JSON.stringify(
       {
-        engine: "motion-1080",
+        engine: "reel-motion",
         width: VIDEO.width,
         height: VIDEO.height,
         fps: VIDEO.fps,

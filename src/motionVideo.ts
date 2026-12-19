@@ -1,34 +1,43 @@
 /**
- * 1080×1920 단일 모션 그래픽.
+ * 피드 카드와 다른 세로 릴스.
+ * 사진 배경 대신 매 프레임 움직이는 그래픽 배경과 키네틱 타이포를 그린다.
  * Playwright가 window.__setTime(t)로 30fps 프레임을 찍고, ffmpeg가 무음 mp4로 묶는다.
  */
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright";
 import { fontFaceCss } from "./fonts.js";
-import { resolveSlideBg, type BgCache } from "./bg.js";
 import { curlyQuotes } from "./text.js";
-import { VIDEO, layout, themes } from "./theme.js";
-import { cssFamilyName } from "./typo.js";
+import { VIDEO } from "./theme.js";
 import type { Post, Slide } from "./types.js";
 import { encodeSilentFrames } from "./video.js";
 
 export const MOTION_FPS = VIDEO.fps;
-export const MOTION_SLIDE_SEC = 3.2;
 
 const W = VIDEO.width;
 const H = VIDEO.height;
-const SAFE_TOP = 240;
-const SAFE_BOTTOM = 360;
-const SAFE_X = 84;
+const SAFE_TOP = 250;
+const SAFE_BOTTOM = 420;
+const SAFE_X = 72;
 
 type Seg = { t: string; gold: boolean };
 
-type MotionSlide = {
-  kicker: string;
-  titles: Seg[][];
-  bodies: string[];
-  cta: string;
+type Field = { bg: string; fg: string; accent: string; mute: string };
+
+const FIELDS: Field[] = [
+  { bg: "#101010", fg: "#FFFFFF", accent: "#FF4D2E", mute: "#C8C2B8" },
+  { bg: "#F4F0E6", fg: "#141414", accent: "#E23B2F", mute: "#5E584E" },
+  { bg: "#E23B2F", fg: "#FFFFFF", accent: "#FFE566", mute: "#FFD8D2" },
+  { bg: "#141414", fg: "#FFFFFF", accent: "#FFE566", mute: "#C8C2B8" },
+];
+
+type Beat = {
+  kind: "hook" | "line" | "word" | "verse" | "cta";
+  mark: string;
+  lines: Seg[][];
+  sub: string;
+  hold: number;
+  field: Field;
   word: null | {
     original: string;
     lang: "hebrew" | "greek";
@@ -38,7 +47,7 @@ type MotionSlide = {
 };
 
 function parseLine(raw: string): Seg[] {
-  const text = curlyQuotes(raw);
+  const text = curlyQuotes(raw.replace(/\s+/g, " ").trim());
   const out: Seg[] = [];
   const re = /\[([^\]]+)\]/g;
   let i = 0;
@@ -53,78 +62,197 @@ function parseLine(raw: string): Seg[] {
   return out;
 }
 
-function splitBodies(parts: string[]): string[] {
-  const lines: string[] = [];
-  for (const part of parts) {
-    const chunks = part
-      .split(/\n+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (chunks.length > 1) {
-      lines.push(...chunks);
-      continue;
-    }
-    const sentences = (chunks[0] || "")
-      .split(/(?<=[.!?。])\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    lines.push(...(sentences.length ? sentences : chunks));
+function visualLen(text: string): number {
+  let n = 0;
+  for (const ch of text.replace(/\u0000/g, "")) {
+    if (ch === " ") n += 0.35;
+    else if (/[A-Za-z0-9]/.test(ch)) n += 0.55;
+    else if (/[\u0370-\u03FF\u0590-\u05FF]/.test(ch)) n += 0.72;
+    else n += 1;
   }
-  return lines.filter(Boolean);
+  return n;
 }
 
-function slideModel(slide: Slide, index: number, series: string): MotionSlide {
-  const nn = String(index + 1).padStart(2, "0");
-  const seriesLabel = `— ${series || "떡한조각"} · ${nn}`;
-  const kicker = slide.lead?.trim() || seriesLabel;
-  if (slide.type === "cover") {
-    return {
-      kicker,
-      titles: slide.title.split("\n").map(parseLine),
-      bodies: splitBodies(slide.sub ? [slide.sub] : []),
-      cta: "",
-      word: null,
-    };
+function wrapSegs(segs: Seg[], maxChars: number): Seg[][] {
+  const units: Seg[] = [];
+  for (const seg of segs) {
+    if (seg.gold) {
+      units.push(seg);
+      continue;
+    }
+    const quoted = seg.t.split(/(\s+|'[^']*'|"[^"]*"|‘[^’]*’|“[^”]*”)/).filter((t) => t.length);
+    for (const part of quoted) units.push({ t: part, gold: false });
   }
-  if (slide.type === "text") {
-    return {
-      kicker,
-      titles: slide.title.split("\n").map(parseLine),
-      bodies: splitBodies(slide.body),
-      cta: slide.ref || "",
-      word: null,
-    };
+  for (let i = 0; i < units.length - 1; i++) {
+    const cur = units[i]!;
+    const next = units[i + 1]!;
+    if (cur.gold && next.t.trim() && !next.gold && visualLen(cur.t + next.t) <= maxChars) {
+      units.splice(i, 2, { t: cur.t + "\u0000" + next.t, gold: true });
+    }
   }
-  if (slide.type === "verse") {
-    return {
-      kicker,
-      titles: slide.verse.split("\n").map(parseLine),
-      bodies: splitBodies(slide.ref ? [slide.ref] : []),
-      cta: "",
-      word: null,
-    };
-  }
-  if (slide.type === "closing") {
-    return {
-      kicker,
-      titles: slide.title.split("\n").map(parseLine),
-      bodies: splitBodies(slide.body),
-      cta: slide.cta || "",
-      word: null,
-    };
-  }
-  return {
-    kicker,
-    titles: [],
-    bodies: splitBodies(slide.note ? [slide.note] : []),
-    cta: "",
-    word: {
-      original: slide.original,
-      lang: slide.lang,
-      pron: slide.pron,
-      meaning: slide.meaning,
-    },
+
+  const lines: Seg[][] = [];
+  let cur: Seg[] = [];
+  let width = 0;
+  const push = () => {
+    while (cur.length && !cur[cur.length - 1]!.t.trim()) cur.pop();
+    if (cur.length) lines.push(cur);
+    cur = [];
+    width = 0;
   };
+  const place = (unit: Seg) => {
+    const w = visualLen(unit.t);
+    if (unit.t.trim() && width > 0 && width + w > maxChars) push();
+    if (!unit.t.trim() && width === 0) return;
+    if (unit.t.trim() && w > maxChars) {
+      let buf = "";
+      let bw = 0;
+      for (const ch of unit.t) {
+        const cw = visualLen(ch);
+        if (bw > 0 && bw + cw > maxChars) {
+          cur.push({ t: buf, gold: unit.gold });
+          push();
+          buf = "";
+          bw = 0;
+        }
+        buf += ch;
+        bw += cw;
+      }
+      if (buf) {
+        cur.push({ t: buf, gold: unit.gold });
+        width += bw;
+      }
+      return;
+    }
+    cur.push(unit);
+    width += w;
+  };
+  for (const unit of units) place(unit);
+  push();
+  return lines.length ? lines : [[{ t: "", gold: false }]];
+}
+
+function linesFrom(raw: string, maxChars: number): Seg[][] {
+  const chunks = raw
+    .split(/\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const out: Seg[][] = [];
+  for (const chunk of chunks) out.push(...wrapSegs(parseLine(chunk), maxChars));
+  return out;
+}
+
+function firstSentence(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const m = clean.match(/^(.+?[.!?。])\s*/);
+  return (m?.[1] || clean).trim();
+}
+
+function holdFor(text: string, min: number, max: number): number {
+  const chars = text.replace(/\s+/g, "").length;
+  return Number(Math.min(max, Math.max(min, 2.6 + chars * 0.08)).toFixed(2));
+}
+
+function punchLine(text: string): string {
+  const sentence = firstSentence(text);
+  if (visualLen(sentence) <= 22) return sentence;
+  const cut = sentence.replace(/[.!?。]$/, "");
+  const parts = cut.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  return parts[parts.length - 1] || sentence;
+}
+
+function fieldAt(i: number): Field {
+  return FIELDS[i % FIELDS.length]!;
+}
+
+function beatsFromPost(post: Post): Beat[] {
+  const beats: Beat[] = [];
+  const add = (beat: Omit<Beat, "field" | "mark">) => {
+    const i = beats.length;
+    beats.push({
+      ...beat,
+      mark: String(i + 1).padStart(2, "0"),
+      field: fieldAt(i),
+    });
+  };
+
+  for (const slide of post.slides) {
+    if (slide.type === "cover") {
+      const titleLines = slide.title.split("\n").map((s) => s.trim()).filter(Boolean);
+      const hook = titleLines[titleLines.length - 1] || slide.title;
+      const setup = titleLines.slice(0, -1).join(" ");
+      add({
+        kind: "hook",
+        lines: linesFrom(hook, 8),
+        sub: setup,
+        hold: 3.6,
+        word: null,
+      });
+      continue;
+    }
+    if (slide.type === "text") {
+      add({
+        kind: "line",
+        lines: linesFrom(slide.title, 8),
+        sub: "",
+        hold: holdFor(slide.title, 3.8, 4.6),
+        word: null,
+      });
+      continue;
+    }
+    if (slide.type === "word") {
+      add({
+        kind: "word",
+        lines: [],
+        sub: slide.lead || "",
+        hold: 4.2,
+        word: {
+          original: slide.original,
+          lang: slide.lang,
+          pron: slide.pron,
+          meaning: slide.meaning,
+        },
+      });
+      const note = punchLine(slide.note);
+      if (note && visualLen(note) <= 18) {
+        add({
+          kind: "line",
+          lines: linesFrom(note, 8),
+          sub: `${slide.pron} · ${slide.meaning}`,
+          hold: holdFor(note, 3.4, 4.0),
+          word: null,
+        });
+      }
+      continue;
+    }
+    if (slide.type === "verse") {
+      add({
+        kind: "verse",
+        lines: linesFrom(slide.verse, 8),
+        sub: slide.ref,
+        hold: holdFor(slide.verse, 4.0, 4.8),
+        word: null,
+      });
+      continue;
+    }
+    add({
+      kind: "line",
+      lines: linesFrom(slide.title, 8),
+      sub: "",
+      hold: holdFor(slide.title, 3.8, 4.6),
+      word: null,
+    });
+    if (slide.cta) {
+      add({
+        kind: "cta",
+        lines: linesFrom(slide.cta, 8),
+        sub: "",
+        hold: 3.6,
+        word: null,
+      });
+    }
+  }
+  return beats;
 }
 
 function esc(s: string): string {
@@ -135,329 +263,327 @@ function esc(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function titleHtml(lines: Seg[][]): string {
+function lineHtml(lines: Seg[][]): string {
   return lines
-    .map((line, i) => {
+    .map((line) => {
       const inner = line
-        .map((seg) =>
-          seg.gold
-            ? `<span class="gold">${esc(seg.t)}<i class="bar"></i></span>`
-            : esc(seg.t),
-        )
+        .map((seg) => {
+          if (!seg.gold) return esc(seg.t);
+          const cut = seg.t.indexOf("\u0000");
+          if (cut < 0) return `<span class="gold">${esc(seg.t)}<i class="swipe"></i></span>`;
+          return `<span class="gold">${esc(seg.t.slice(0, cut))}<i class="swipe"></i></span>${esc(seg.t.slice(cut + 1))}`;
+        })
         .join("");
-      return `<div class="tline" data-i="${i}">${inner || " "}</div>`;
+      return `<div class="line">${inner || " "}</div>`;
     })
     .join("");
 }
 
-function slideHtml(slide: MotionSlide, index: number): string {
-  const word = slide.word
-    ? `<div class="orig ${slide.word.lang}" dir="${slide.word.lang === "hebrew" ? "rtl" : "ltr"}">${esc(slide.word.original)}</div>
-       <div class="pron-row">
-         <i class="rule"></i>
-         <span class="pron">${esc(slide.word.pron)} · ${esc(slide.word.meaning)}</span>
-         <i class="rule rule--right"></i>
-       </div>`
-    : "";
-  const bodies = slide.bodies
-    .map((line, i) => `<div class="bline" data-i="${i}">${esc(line)}</div>`)
-    .join("");
-  const cta = slide.cta
-    ? `<div class="cta">${esc(slide.cta)}</div>`
-    : "";
-  return `<section class="slide" data-slide="${index}">
-    <div class="sheet">
-      <div class="kicker"><i class="guide"></i><span class="kicker-text">${esc(slide.kicker)}</span></div>
-      <div class="titles">${titleHtml(slide.titles)}</div>
-      ${word}
-      <div class="bodies">${bodies}</div>
-      ${cta}
-    </div>
+function beatHtml(beat: Beat, index: number): string {
+  const word = beat.word
+    ? `<div class="orig ${beat.word.lang}" dir="${beat.word.lang === "hebrew" ? "rtl" : "ltr"}">${esc(beat.word.original)}</div>
+       <div class="pron">${esc(beat.word.pron)}</div>
+       <div class="meaning">${esc(beat.word.meaning)}</div>`
+    : `<div class="lines">${lineHtml(beat.lines)}</div>`;
+  const sub = beat.sub ? `<div class="sub">${esc(beat.sub)}</div>` : "";
+  return `<section class="beat" data-beat="${index}" data-kind="${beat.kind}" data-bg="${beat.field.bg}" data-fg="${beat.field.fg}" data-accent="${beat.field.accent}" data-mute="${beat.field.mute}">
+    <div class="mark">${esc(beat.mark)}</div>
+    ${sub && beat.kind === "hook" ? sub : ""}
+    ${word}
+    ${sub && beat.kind !== "hook" ? sub : ""}
   </section>`;
 }
 
-function motionHtml(opts: {
-  slides: MotionSlide[];
-  duration: number;
-  fontCss: string;
-  fontFamily: string;
-  titlePx: number;
-  bodyPx: number;
-  labelPx: number;
-  titleLh: number;
-  bodyLh: number;
-  titleWeight: number;
-  bodyWeight: number;
-  tracking: string;
-  colors: { bg: string; bgEdge: string; text: string; sub: string; accent: string };
-  bgUrl: string;
-  bgOpacity: number;
-  veil: number;
-  paper: boolean;
-  bandRatio: number;
-  handle: string;
-}): string {
-  const handleMatch = opts.handle.match(/^(@\S+)\s*(.*)$/);
-  const handleHead = handleMatch?.[1] || opts.handle;
+function motionHtml(beats: Beat[], duration: number, handle: string): string {
+  const handleMatch = handle.match(/^(@\S+)\s*(.*)$/);
+  const handleHead = handleMatch?.[1] || handle;
   const handleTail = handleMatch?.[2] ? ` ${handleMatch[2]}` : "";
+  const starts: number[] = [];
+  let acc = 0;
+  for (const beat of beats) {
+    starts.push(acc);
+    acc += beat.hold;
+  }
   const payload = JSON.stringify({
-    duration: opts.duration,
-    slideSec: MOTION_SLIDE_SEC,
-    count: opts.slides.length,
+    duration,
+    starts,
+    holds: beats.map((b) => b.hold),
+    count: beats.length,
   }).replace(/</g, "\\u003c");
-
-  const bgImage = opts.bgUrl
-    ? opts.paper
-      ? ""
-      : `background-image:url("${opts.bgUrl}");`
-    : "";
-  const band =
-    opts.paper && opts.bgUrl
-      ? `<div id="band" style="height:${Math.round(opts.bandRatio * 100)}%;background-image:url('${opts.bgUrl}')"></div>`
-      : "";
 
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8" />
 <style>
-${opts.fontCss}
+${fontFaceCss()}
 html,body{margin:0;padding:0;background:#000;}
 #stage{
   position:relative;width:${W}px;height:${H}px;overflow:hidden;
-  background:${opts.colors.bgEdge};
-  font-family:${opts.fontFamily};
-  color:${opts.colors.text};
+  background:#101010;color:#fff;
+  font-family:"Pretendard",sans-serif;
 }
-#bg{
-  position:absolute;left:-8%;top:-6%;width:116%;height:116%;
-  background-color:${opts.colors.bg};
-  background-size:cover;background-position:center;background-repeat:no-repeat;
-  ${bgImage}
-  opacity:${opts.bgOpacity};
-  transform-origin:50% 42%;
-  z-index:0;
+#bg{position:absolute;inset:0;width:${W}px;height:${H}px;z-index:0;}
+#wipe{
+  position:absolute;top:0;bottom:0;left:0;width:220px;z-index:2;pointer-events:none;
+  transform:translateX(-140%);
 }
-#veil{position:absolute;inset:0;z-index:1;background:rgba(13,12,11,${opts.veil});}
-#band{
-  position:absolute;left:-8%;right:-8%;bottom:0;z-index:1;
-  background-size:cover;background-position:center;
-  transform-origin:50% 100%;
-}
-.ray{
-  position:absolute;top:-18%;width:34%;height:130%;z-index:2;
-  background:linear-gradient(180deg, rgba(196,154,69,0.34), rgba(196,154,69,0) 72%);
-  filter:blur(10px);transform-origin:top center;pointer-events:none;
-}
-#dust{position:absolute;inset:0;z-index:3;width:${W}px;height:${H}px;pointer-events:none;}
 #bar{
-  position:absolute;left:0;top:0;height:2px;width:${W}px;z-index:8;
-  background:${opts.colors.accent};transform-origin:left center;transform:scaleX(0);
+  position:absolute;left:0;top:0;height:8px;width:${W}px;z-index:8;
+  background:#FF4D2E;transform-origin:left center;transform:scaleX(0);
 }
-.slide{
-  position:absolute;left:${SAFE_X}px;right:${SAFE_X}px;top:${SAFE_TOP}px;
-  z-index:5;visibility:hidden;
+.beat{
+  position:absolute;left:${SAFE_X}px;right:${SAFE_X}px;
+  top:${SAFE_TOP}px;bottom:${SAFE_BOTTOM}px;
+  z-index:6;visibility:hidden;
+  display:flex;flex-direction:column;justify-content:center;
 }
-.sheet{will-change:transform,opacity;}
-.kicker{
-  display:flex;align-items:center;gap:14px;
-  font-family:"Pretendard",sans-serif;font-weight:600;
-  font-size:${opts.labelPx}px;letter-spacing:0.04em;color:${opts.colors.accent};
-  text-box-trim:trim-both;text-box-edge:cap alphabetic;
+.mark{
+  font-weight:800;font-size:34px;letter-spacing:0.08em;
+  margin-bottom:28px;
 }
-.guide,.bar,.rule{font-style:normal;}
-.guide{display:block;width:42px;height:1px;background:${opts.colors.accent};transform-origin:left center;transform:scaleX(0);}
-.titles{margin-top:28px;}
-.tline{
+.line,.sub,.orig,.pron,.meaning,.mark{will-change:transform,opacity;}
+.swipe{font-style:normal;}
+.line{
   display:block;
-  font-weight:${opts.titleWeight};font-size:${opts.titlePx}px;
-  line-height:${opts.titleLh};letter-spacing:${opts.tracking};
+  font-weight:900;font-size:92px;line-height:1.22;
+  letter-spacing:-0.03em;word-break:keep-all;
+  margin-top:18px;
+}
+.line:first-child{margin-top:0;}
+.gold{position:relative;display:inline-block;isolation:isolate;color:inherit;}
+.gold .swipe{
+  position:absolute;left:-6px;right:-6px;bottom:6px;height:18px;
+  opacity:0.34;transform-origin:left center;transform:scaleX(0);z-index:-1;
+}
+.sub{
+  margin-top:28px;
+  font-weight:700;font-size:40px;line-height:1.35;
   word-break:keep-all;
-  margin-top:0.18em;
 }
-.tline:first-child{margin-top:0;}
-.gold{position:relative;display:inline-block;color:${opts.colors.accent};font-weight:700;white-space:nowrap;}
-.bar{
-  position:absolute;left:0;right:0;bottom:-6px;height:3px;
-  background:${opts.colors.accent};transform-origin:left center;transform:scaleX(0);
-}
+.beat[data-kind="hook"] .sub, .hook-sub{margin-top:0;margin-bottom:28px;font-size:40px;}
 .orig{
-  margin-top:36px;text-align:center;
-  font-size:${Math.round(opts.titlePx * 2.15)}px;line-height:1.15;font-weight:400;
-  color:${opts.colors.text};
+  font-size:168px;line-height:1.12;font-weight:400;text-align:left;
 }
 .orig.hebrew{font-family:"Noto Serif Hebrew","Noto Sans Hebrew",serif;}
 .orig.greek{font-family:"Noto Serif","Noto Sans",serif;}
-.pron-row{
-  margin-top:22px;display:flex;align-items:center;justify-content:center;gap:16px;
-}
-.rule{display:block;width:72px;height:1px;background:${opts.colors.accent};transform-origin:left center;transform:scaleX(0);}
-.rule--right{transform-origin:right center;}
 .pron{
-  font-family:"Pretendard",sans-serif;font-weight:600;
-  font-size:${Math.round(opts.labelPx * 1.15)}px;color:${opts.colors.accent};
-  text-box-trim:trim-both;text-box-edge:cap alphabetic;word-break:keep-all;
+  margin-top:28px;font-weight:800;font-size:56px;line-height:1.25;
 }
-.bodies{margin-top:28px;}
-.bline,.cta{
-  font-weight:${opts.bodyWeight};font-size:${opts.bodyPx}px;
-  line-height:${opts.bodyLh};color:${opts.colors.sub};
-  text-box-trim:trim-both;text-box-edge:cap alphabetic;
-  word-break:keep-all;margin-top:12px;
+.meaning{
+  margin-top:16px;font-weight:800;font-size:64px;line-height:1.28;
+  word-break:keep-all;
 }
-.cta{color:${opts.colors.text};}
+#rail{
+  position:absolute;left:${SAFE_X}px;top:${SAFE_TOP}px;width:10px;height:160px;z-index:7;
+  transform-origin:top center;
+}
 #sign{
-  position:absolute;left:${SAFE_X}px;right:${SAFE_X}px;bottom:108px;z-index:6;
-  font-family:"Pretendard",sans-serif;font-weight:600;font-size:28px;
-  text-box-trim:trim-both;text-box-edge:cap alphabetic;
+  position:absolute;left:${SAFE_X}px;right:${SAFE_X}px;bottom:148px;z-index:7;
+  font-weight:700;font-size:30px;
 }
-#sign .at{color:${opts.colors.accent};}
-#sign .nm{color:${opts.colors.text};}
 </style></head><body>
 <div id="stage">
-  <div id="bg"></div>
-  <div id="veil"></div>
-  ${band}
-  <div class="ray" style="left:6%"></div>
-  <div class="ray" style="left:34%"></div>
-  <div class="ray" style="left:62%"></div>
-  <canvas id="dust" width="${W}" height="${H}"></canvas>
+  <canvas id="bg" width="${W}" height="${H}"></canvas>
+  <div id="wipe"></div>
   <div id="bar"></div>
-  ${opts.slides.map(slideHtml).join("")}
+  <div id="rail"></div>
+  ${beats.map(beatHtml).join("")}
   <div id="sign"><span class="at">${esc(handleHead)}</span><span class="nm">${esc(handleTail)}</span></div>
 </div>
 <script>
 const META = ${payload};
-const ease = (function () {
-  function bez(t, a, b, c, d) {
-    const u = 1 - t;
-    return u*u*u*a + 3*u*u*t*b + 3*u*t*t*c + t*t*t*d;
-  }
-  return function (x) {
-    x = x < 0 ? 0 : x > 1 ? 1 : x;
-    let lo = 0, hi = 1, t = x;
-    for (let i = 0; i < 10; i++) {
-      const gx = bez(t, 0, 0.22, 0.36, 1);
-      if (Math.abs(gx - x) < 0.001) break;
-      if (gx < x) lo = t; else hi = t;
-      t = (lo + hi) / 2;
-    }
-    return bez(t, 0, 1, 1, 1);
-  };
-})();
-function seg(lt, start, dur) {
-  if (dur <= 0) return lt >= start ? 1 : 0;
-  const u = (lt - start) / dur;
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-  return ease(u);
-}
-const slides = Array.from(document.querySelectorAll(".slide"));
-const dust = document.getElementById("dust");
-const ctx = dust.getContext("2d");
-const bg = document.getElementById("bg");
-const band = document.getElementById("band");
-const rays = Array.from(document.querySelectorAll(".ray"));
+const beats = Array.from(document.querySelectorAll(".beat"));
+const canvas = document.getElementById("bg");
+const ctx = canvas.getContext("2d");
+const wipe = document.getElementById("wipe");
 const bar = document.getElementById("bar");
-const seeds = Array.from({ length: 42 }, (_, i) => ({
-  x: (i * 137.3 + 40) % ${W},
-  y: (i * 91.7) % ${H},
-  r: 1.5 + (i % 6) * 0.45,
-  v: 16 + (i % 8) * 5,
-  gold: i % 3 !== 0,
-  a: 0.35 + (i % 5) * 0.1,
-}));
-function paintDust(t) {
-  ctx.clearRect(0, 0, ${W}, ${H});
-  for (const p of seeds) {
-    const y = (p.y - p.v * t + ${H} * 8) % ${H};
-    const x = p.x + Math.sin(t * 0.35 + p.y) * 10;
-    ctx.beginPath();
-    ctx.fillStyle = p.gold ? "rgba(196,154,69," + p.a + ")" : "rgba(237,230,216," + p.a + ")";
-    ctx.shadowColor = p.gold ? "#C49A45" : "#EDE6D8";
-    ctx.shadowBlur = 8;
-    ctx.arc(x, y, p.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.shadowBlur = 0;
+const rail = document.getElementById("rail");
+const stage = document.getElementById("stage");
+const sign = document.getElementById("sign");
+const noise = document.createElement("canvas");
+noise.width = 160;
+noise.height = 284;
+const nctx = noise.getContext("2d");
+const grain = nctx.createImageData(160, 284);
+for (let i = 0, s = 17; i < grain.data.length; i += 4) {
+  s = (s * 16807) % 2147483647;
+  const v = 70 + (s % 120);
+  grain.data[i] = v;
+  grain.data[i + 1] = v;
+  grain.data[i + 2] = v;
+  grain.data[i + 3] = 36;
 }
-function applyEnter(el, p, dist, blur) {
-  el.style.opacity = String(p);
-  el.style.transform = "translateY(" + (dist * (1 - p)) + "px)";
-  el.style.filter = "blur(" + (blur * (1 - p)) + "px)";
+nctx.putImageData(grain, 0, 0);
+function clamp(x){ return x < 0 ? 0 : x > 1 ? 1 : x; }
+function ease(x){ const t = clamp(x); return 1 - Math.pow(1 - t, 3); }
+function beatIndex(t){
+  let idx = 0;
+  for (let i = 0; i < META.starts.length; i++) {
+    if (t + 0.0001 >= META.starts[i]) idx = i;
+  }
+  return idx;
+}
+function paint(t, bg, fg, accent) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, ${W}, ${H});
+
+  ctx.save();
+  ctx.translate(${W} / 2, ${H} / 2);
+  ctx.rotate(-0.48 + Math.sin(t * 0.35) * 0.04);
+  const shift = (t * 86) % 320;
+  ctx.fillStyle = accent;
+  ctx.globalAlpha = 0.16;
+  for (let i = -6; i < 10; i++) {
+    ctx.fillRect(-980 + i * 300 + shift, -1500, 78, 3000);
+  }
+  ctx.globalAlpha = 0.08;
+  ctx.fillStyle = fg;
+  ctx.beginPath();
+  ctx.arc(${W} * 0.78 + Math.sin(t * 0.62) * 70, ${H} * 0.58 + Math.cos(t * 0.48) * 90, 280 + Math.sin(t * 1.1) * 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = bg;
+  ctx.globalAlpha = 0.46;
+  ctx.fillRect(0, 0, ${W} * 0.74, ${H});
+  ctx.globalAlpha = 1;
+
+  const sweep = ((t * 240) % (${W} + 520)) - 260;
+  const glow = ctx.createLinearGradient(sweep, 0, sweep + 260, ${H});
+  glow.addColorStop(0, "rgba(255,255,255,0)");
+  glow.addColorStop(0.5, "rgba(255,255,255,0.12)");
+  glow.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, ${W}, ${H});
+
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 7;
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  const draw = (t * 0.42) % 1;
+  ctx.arc(${W} * 0.78, ${H} * 0.22, 250, -0.4, -0.4 + draw * Math.PI * 1.55);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.globalAlpha = 0.22;
+  const ox = (t * 38) % 160;
+  const oy = (t * 27) % 284;
+  for (let y = -284; y < ${H}; y += 284) {
+    for (let x = -160; x < ${W}; x += 160) ctx.drawImage(noise, x + ox, y + oy);
+  }
+  ctx.globalAlpha = 1;
 }
 window.__fit = function () {
-  const maxH = ${H - SAFE_TOP - SAFE_BOTTOM - 48};
   const maxW = ${W - SAFE_X * 2};
-  for (const slide of slides) {
-    slide.style.visibility = "visible";
-    slide.style.zoom = "1";
-    let scale = 1;
-    const h = slide.getBoundingClientRect().height;
-    if (h > maxH) scale = Math.min(scale, Math.max(0.72, maxH / h));
-    slide.querySelectorAll(".tline, .bline, .cta, .pron, .orig").forEach((el) => {
-      const w = el.scrollWidth;
-      if (w > maxW) scale = Math.min(scale, Math.max(0.72, maxW / w));
+  const maxH = ${H - SAFE_TOP - SAFE_BOTTOM};
+  for (const beat of beats) {
+    beat.style.visibility = "visible";
+    beat.style.zoom = "1";
+    beat.style.transform = "none";
+    beat.querySelectorAll(".line, .sub, .orig, .meaning, .pron, .mark").forEach((el) => {
+      el.style.transform = "none";
+      el.style.opacity = "1";
     });
-    if (scale < 1) slide.style.zoom = String(scale);
-    slide.style.visibility = "hidden";
+    let scale = 1;
+    const h = beat.getBoundingClientRect().height;
+    if (h > maxH) scale = Math.min(scale, Math.max(0.78, maxH / h));
+    beat.querySelectorAll(".line, .sub, .orig, .meaning, .pron").forEach((el) => {
+      if (el.scrollWidth > maxW) scale = Math.min(scale, Math.max(0.78, maxW / el.scrollWidth));
+    });
+    if (scale < 1) beat.style.zoom = String(scale);
+    beat.style.visibility = "hidden";
   }
 };
 window.__setTime = function (t) {
   const dur = META.duration;
   const p = dur > 0 ? Math.max(0, Math.min(1, t / dur)) : 0;
-  const scale = 1.06 + 0.07 * p;
-  const x = Math.sin(p * Math.PI) * 22;
-  const y = -20 * p;
-  bg.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
-  if (band) band.style.transform = "translate(" + (x * 0.4) + "px,0) scale(" + (1.04 + 0.03 * p) + ")";
-  rays.forEach((el, i) => {
-    const ang = -16 + i * 14 + Math.sin(t * 0.42 + i) * 5;
-    el.style.transform = "rotate(" + ang + "deg)";
-    el.style.opacity = String(0.28 + 0.22 * Math.sin(t * 0.55 + i * 1.2));
-  });
   bar.style.transform = "scaleX(" + p + ")";
-  paintDust(t);
-  const idx = Math.min(META.count - 1, Math.max(0, Math.floor(t / META.slideSec)));
-  const lt = t - idx * META.slideSec;
-  slides.forEach((slide, i) => {
+  const idx = beatIndex(t);
+  const local = t - META.starts[idx];
+  const hold = META.holds[idx];
+  const beat = beats[idx];
+  const bg = beat.dataset.bg;
+  const fg = beat.dataset.fg;
+  const accent = beat.dataset.accent;
+  const mute = beat.dataset.mute;
+  paint(t, bg, fg, accent);
+  stage.style.background = bg;
+  stage.style.color = fg;
+  bar.style.background = accent;
+  rail.style.background = accent;
+  sign.style.color = mute;
+  const railPulse = 120 + Math.sin(t * 2.4) * 46;
+  rail.style.height = railPulse + "px";
+  rail.style.transform = "translateY(" + (Math.sin(t * 1.3) * 18) + "px)";
+  sign.style.transform = "translateY(" + (Math.sin(t * 1.6) * 4) + "px)";
+
+  const wiping = idx > 0 && local < 0.32;
+  if (wiping) {
+    wipe.style.background = accent;
+    wipe.style.transform = "translateX(" + (-140 + (local / 0.32) * 620) + "%)";
+  } else {
+    wipe.style.transform = "translateX(-140%)";
+  }
+
+  beats.forEach((node, i) => {
     const on = i === idx;
-    slide.style.visibility = on ? "visible" : "hidden";
+    node.style.visibility = on ? "visible" : "hidden";
     if (!on) return;
-    const exit = i === META.count - 1 ? 0 : seg(lt, 2.75, 0.45);
-    const sheet = slide.querySelector(".sheet");
-    sheet.style.opacity = String(1 - exit);
-    sheet.style.transform = "translateY(" + (-14 * exit) + "px)";
-    const kick = seg(lt, 0, 0.35);
-    slide.querySelector(".guide").style.transform = "scaleX(" + kick + ")";
-    slide.querySelector(".kicker-text").style.opacity = String(kick);
-    const lines = slide.querySelectorAll(".tline");
-    lines.forEach((el, n) => {
-      const start = 0.15 + n * 0.14;
-      const durLine = Math.max(0.42, 0.85 - start);
-      applyEnter(el, seg(lt, start, Math.min(0.55, durLine)), 24, 6);
-    });
-    const under = seg(lt, 0.75, 0.5);
-    slide.querySelectorAll(".bar").forEach((el) => {
-      el.style.transform = "scaleX(" + under + ")";
-    });
-    const orig = slide.querySelector(".orig");
-    if (orig) {
-      const wp = seg(lt, 0.15, 0.7);
-      orig.style.opacity = String(wp);
-      orig.style.transform = "scale(" + (1.18 - 0.18 * wp) + ")";
-      orig.style.textShadow = "0 0 " + (34 * (1 - wp)).toFixed(1) + "px rgba(196,154,69," + (0.8 * (1 - wp)).toFixed(3) + ")";
+    node.querySelectorAll(".mark, .pron, .gold").forEach((el) => { el.style.color = accent; });
+    node.querySelectorAll(".sub").forEach((el) => { el.style.color = mute; });
+    node.querySelectorAll(".swipe").forEach((el) => { el.style.background = accent; });
+
+    const leave = i === META.count - 1 ? 0 : clamp((local - (hold - 0.16)) / 0.16);
+    const drift = Math.sin(t * 1.7) * 7;
+    node.style.opacity = "1";
+    node.style.transform = "translateY(" + (drift - leave * 18) + "px)";
+
+    const mark = node.querySelector(".mark");
+    if (mark) {
+      const markIn = i === 0 ? 1 : ease(local / 0.22);
+      mark.style.opacity = "1";
+      mark.style.transform = "translateX(" + ((1 - markIn) * -28) + "px)";
     }
-    const rules = seg(lt, 0.85, 0.4);
-    slide.querySelectorAll(".rule").forEach((el) => {
-      el.style.transform = "scaleX(" + rules + ")";
+
+    const lines = Array.from(node.querySelectorAll(".line"));
+    lines.forEach((line, li) => {
+      const delay = i === 0 ? 0 : li * 0.05;
+      const enter = i === 0 ? 1 : ease((local - delay) / 0.28);
+      const y = (1 - enter) * 36 + Math.sin(t * 2.1 + li) * 4;
+      line.style.opacity = "1";
+      line.style.transform = "translateY(" + y + "px)";
+      line.querySelectorAll(".swipe").forEach((sw) => {
+        const swipe = i === 0 ? ease(local / 0.45) : ease((local - delay) / 0.32);
+        sw.style.transform = "scaleX(" + swipe + ")";
+      });
     });
-    const pron = slide.querySelector(".pron");
-    if (pron) pron.style.opacity = String(seg(lt, 0.9, 0.35));
-    const bodies = slide.querySelectorAll(".bline");
-    const gap = bodies.length > 1 ? Math.min(0.35, 1.15 / bodies.length) : 0.35;
-    bodies.forEach((el, n) => {
-      applyEnter(el, seg(lt, 0.95 + n * gap, 0.42), 16, 4);
+
+    const subs = Array.from(node.querySelectorAll(".sub"));
+    subs.forEach((sub, si) => {
+      const enter = i === 0 ? 1 : ease(local / 0.28);
+      sub.style.opacity = "1";
+      sub.style.transform = "translateY(" + ((1 - enter) * 18 + Math.sin(t * 1.8 + si) * 3) + "px)";
     });
-    const cta = slide.querySelector(".cta");
-    if (cta) applyEnter(cta, seg(lt, 0.95 + bodies.length * gap, 0.4), 12, 3);
+
+    const orig = node.querySelector(".orig");
+    if (orig) {
+      const pop = ease(local / 0.28);
+      const breath = 1 + Math.sin(t * 2.2) * 0.02;
+      orig.style.opacity = "1";
+      orig.style.transform = "scale(" + ((0.9 + 0.1 * pop) * breath) + ")";
+    }
+    const pron = node.querySelector(".pron");
+    if (pron) {
+      const enter = ease(local / 0.26);
+      pron.style.opacity = "1";
+      pron.style.transform = "translateY(" + ((1 - enter) * 16) + "px)";
+    }
+    const meaning = node.querySelector(".meaning");
+    if (meaning) {
+      const enter = ease((local - 0.06) / 0.26);
+      meaning.style.opacity = "1";
+      meaning.style.transform = "translateY(" + ((1 - enter) * 16) + "px)";
+    }
   });
 };
 window.__setTime(0);
@@ -468,54 +594,14 @@ export async function renderMotionMaster(
   page: Page,
   post: Post,
   handle: string,
-  cache: BgCache | null,
+  _cache: unknown,
   outPath: string,
   framesDir: string,
 ): Promise<number> {
-  const slides = post.slides.map((slide, i) => slideModel(slide, i, post.series));
-  const duration = Number((slides.length * MOTION_SLIDE_SEC).toFixed(3));
+  const beats = beatsFromPost(post);
+  const duration = Number(beats.reduce((sum, beat) => sum + beat.hold, 0).toFixed(3));
   const frames = Math.round(duration * MOTION_FPS);
-  const colors = themes[post.theme];
-  const typo = post.typo;
-  const resolved = resolveSlideBg(
-    post,
-    post.slides[0],
-    0,
-    "vertical",
-    cache,
-  );
-  const strength = resolved?.strength ?? 1;
-  const veil = Math.min(
-    0.82,
-    (resolved?.overlay ?? 0.55) + (1 - strength) * 0.32,
-  );
-  const html = motionHtml({
-    slides,
-    duration,
-    fontCss: fontFaceCss(),
-    fontFamily: typo ? `"${cssFamilyName(typo.fontFamily)}", "Noto Serif", serif` : '"MaruBuri", serif',
-    titlePx: Math.round(64 * (typo?.titleSizeScale ?? 1)),
-    bodyPx: Math.round(34 * (typo?.bodySizeScale ?? 1)),
-    labelPx: Math.round(28 * (typo?.subSizeScale ?? 1)),
-    titleLh: typo?.titleLineHeight ?? 1.32,
-    bodyLh: typo?.bodyLineHeight ?? 1.6,
-    titleWeight: typo?.titleWeight ?? 700,
-    bodyWeight: typo?.bodyWeight ?? 400,
-    tracking: `${typo?.letterSpacing ?? -0.02}em`,
-    colors: {
-      bg: colors.bg,
-      bgEdge: colors.bgEdge,
-      text: colors.text,
-      sub: colors.sub,
-      accent: colors.accent,
-    },
-    bgUrl: resolved?.dataUrl || "",
-    bgOpacity: post.theme === "paper" ? 1 : strength,
-    veil: post.theme === "paper" ? 0 : veil,
-    paper: post.theme === "paper",
-    bandRatio: resolved?.bandRatio ?? layout.visualCenter,
-    handle,
-  });
+  const html = motionHtml(beats, duration, handle);
 
   fs.rmSync(framesDir, { recursive: true, force: true });
   fs.mkdirSync(framesDir, { recursive: true });
@@ -535,17 +621,12 @@ export async function renderMotionMaster(
       clip: { x: 0, y: 0, width: W, height: H },
     });
     if (i % 60 === 0) {
-      console.log(`  motion ${i}/${frames}`);
+      console.log(`  reel ${i}/${frames}`);
     }
   }
 
-  await encodeSilentFrames(
-    path.join(framesDir, "f_%04d.jpg"),
-    outPath,
-  );
+  await encodeSilentFrames(path.join(framesDir, "f_%04d.jpg"), outPath);
   fs.rmSync(framesDir, { recursive: true, force: true });
-  console.log(
-    `✓ reels.mp4 (${W}×${H}, ${duration.toFixed(1)}s, ${frames}f, 무음)`,
-  );
+  console.log(`✓ reels.mp4 (${W}×${H}, ${duration.toFixed(1)}s, ${frames}f, 무음)`);
   return duration;
 }

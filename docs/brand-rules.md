@@ -95,7 +95,7 @@
 ## 출력 채널 (플랫폼 렌더 프리셋 — 단순 리사이즈 금지)
 
 - `01_instagram_feed` — 2030 에디토리얼 6장 PNG + caption. 1080×1350, deviceScaleFactor 1
-- `02_instagram_reels` — 1080×1920 단일 모션 그래픽 `reels.mp4` (30fps, 약 19.2초, 무음)
+- `02_instagram_reels` — 피드 카드와 다른 큰글씨 릴스 `reels.mp4` (1080×1920, 30fps, 무음). 사진 배경을 쓰지 않고, 움직이는 그래픽 배경과 키네틱 타이포를 쓴다
 - 스튜디오 결과 탭에서 `[고화질 원본 ZIP 다운로드 (화질 손실 없음)]`으로 PNG/MP4 원본을 받는다. ZIP은 디스크에 저장하지 않고 요청 시에만 스트리밍한다
 - `03_threads` — 2040 글타래 post_1~N + (선택) cover.png
 - `04_facebook` — 5060 시니어 큰글씨·고대비 6장 + 장문 post.txt
