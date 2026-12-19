@@ -104,6 +104,13 @@ html, body {
   height: 100%;
   background: #000;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
+}
+body, .card, .card * {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
 }
 body { overflow: hidden; }
 .greek {

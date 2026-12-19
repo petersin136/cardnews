@@ -7,6 +7,29 @@ export const CARD = {
   safe: 96,
 } as const;
 
+/** 캡처는 표준 1080p. deviceScaleFactor 1. */
+export const RENDER_SCALE = 1;
+
+/** 저장 해상도. 피드는 1080×1350, 세로는 1080×1920. */
+export const OUTPUT = {
+  width: 1080,
+  feedHeight: 1350,
+  verticalHeight: 1920,
+  square: 1080,
+} as const;
+
+export function outputSizeForMode(
+  mode: "feed" | "vertical" | "square" | "shorts" | "threads",
+): { w: number; h: number } {
+  if (mode === "vertical" || mode === "shorts") {
+    return { w: OUTPUT.width, h: OUTPUT.verticalHeight };
+  }
+  if (mode === "square") {
+    return { w: OUTPUT.square, h: OUTPUT.square };
+  }
+  return { w: OUTPUT.width, h: OUTPUT.feedHeight };
+}
+
 /** 세로(9:16) 영상용 */
 export const VIDEO = {
   width: 1080,
@@ -76,47 +99,47 @@ export const fonts = {
 
 /** night / day 공통 타입 스케일 */
 export const typeScale = {
-  pageNumber: 20,
-  handle: 22,
-  lead: 26,
-  coverLabel: 24,
+  pageNumber: 32,
+  handle: 32,
+  lead: 34,
+  coverLabel: 32,
   coverMark: 360,
   coverTitle: 70,
   coverSub: 34,
   textTitle: 54,
   textBody: 36,
-  textRef: 24,
+  textRef: 32,
   wordOriginal: 150,
-  wordPron: 30,
-  wordMeaning: 60,
-  wordNote: 32,
+  wordPron: 36,
+  wordMeaning: 58,
+  wordNote: 38,
   wordRuleWidth: 40,
   wordRuleHeight: 1,
   wordOriginalPadY: 24,
   verse: 48,
-  verseRef: 26,
+  verseRef: 32,
   closingTitle: 56,
-  closingCta: 26,
+  closingCta: 32,
 } as const;
 
 /** paper 테마 전용 타입 스케일 — 수치는 여기에만 */
 export const paperType = {
-  cornerLabel: 22,
-  coverLead: 30,
+  cornerLabel: 30,
+  coverLead: 32,
   /** 기준 150 — 넘치면 overflowFit이 축소 */
   coverTitle: 136,
-  textLead: 24,
+  textLead: 32,
   textTitle: 68,
   textBody: 34,
   wordOriginal: 210,
-  wordPron: 28,
+  wordPron: 36,
   wordMeaning: 80,
-  wordNote: 32,
+  wordNote: 38,
   wordRuleWidth: 48,
   verse: 54,
-  verseRef: 24,
+  verseRef: 32,
   closingTitle: 76,
-  closingCta: 24,
+  closingCta: 32,
 } as const;
 
 export const lineHeight = {
@@ -148,10 +171,13 @@ export const layout = {
   /** 커버 타이틀 세로 위치 */
   coverTitleTop: 0.55,
   /** handle 바닥 여백 */
-  handleBottom: 64,
-  handleOpacity: 0.4,
+  handleBottom: 56,
+  handleOpacity: 1,
+  handleWeight: 600,
+  /** 하단 서명 가독용 스크림 높이 */
+  handleScrimHeight: 180,
   /** closing CTA 바닥 여백 */
-  ctaBottom: 160,
+  ctaBottom: 176,
   /** CTA와 handle 최소 간격 */
   ctaHandleGap: 48,
   /** cover mark */
@@ -196,7 +222,7 @@ export const paperLayout = {
 /** 넘침 시 글자 크기 축소: 4%씩, 최대 80%까지 */
 export const overflowFit = {
   step: 0.04,
-  minScale: 0.68,
+  minScale: 0.56,
 } as const;
 
 export const THREADS_MAX_CHARS = 500;

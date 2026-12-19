@@ -14,6 +14,7 @@ import {
 import {
   bodyTextStyle,
   scaleBodyPx,
+  scaleSubPx,
   scaleTitlePx,
   titleTextStyle,
 } from "../typo.js";
@@ -49,10 +50,13 @@ export function ClosingSlideView({
 
   const ctaStyle: React.CSSProperties = {
     fontFamily: fonts.label,
-    fontSize: paper
-      ? Math.round(paperType.closingCta * L.fontScale)
-      : ts("closingCta", L.fontScale),
-    fontWeight: paper ? 600 : 500,
+    fontSize: scaleSubPx(
+      paper
+        ? Math.round(paperType.closingCta * L.fontScale)
+        : ts("closingCta", L.fontScale),
+      typo,
+    ),
+    fontWeight: paper ? 600 : 600,
     color: colors.accent,
     lineHeight: 1.3,
     wordBreak: "keep-all",

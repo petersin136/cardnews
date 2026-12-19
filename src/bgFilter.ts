@@ -91,3 +91,9 @@ export function contrastLinearOffset(f: BgFilter): number {
   const c = contrastMul(f);
   return -((c - 1) * 128);
 }
+
+/** 저해상도 배경을 2x 캔버스에 올릴 때 판화 선을 살리는 샤픈 */
+export const BG_UPSCALE_SHARPEN = { sigma: 1.1, m1: 1.0, m2: 2.0 } as const;
+
+/** 카드 PNG 마스터링용 미세 샤픈 */
+export const CARD_MASTER_SHARPEN = { sigma: 0.65 } as const;

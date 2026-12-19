@@ -16,6 +16,7 @@ import {
 import {
   bodyTextStyle,
   scaleBodyPx,
+  scaleSubPx,
   scaleTitlePx,
   titleTextStyle,
 } from "../typo.js";
@@ -95,7 +96,7 @@ export function CoverSlideView({
               data-check-clip
               style={{
                 fontFamily: fonts.label,
-                fontSize: Math.round(paperType.coverLead * L.fontScale),
+                fontSize: scaleSubPx(Math.round(paperType.coverLead * L.fontScale), typo),
                 fontWeight: 600,
                 color: colors.accent,
                 lineHeight: 1.35,
@@ -168,7 +169,7 @@ export function CoverSlideView({
           position: "absolute",
           left: L.safeX,
           right: L.safeRight,
-          top: L.safeTop,
+          top: L.safeTop + space.md,
           bottom: bottomReserve,
           zIndex: 2,
           textAlign: L.textAlign === "center" ? "center" : "left",
@@ -179,21 +180,6 @@ export function CoverSlideView({
           paddingBottom: textPadBottom,
         }}
       >
-        <div
-          data-check-clip
-          style={{
-            fontFamily: fonts.label,
-            fontSize: ts("coverLabel", L.fontScale),
-            fontWeight: 500,
-            color: colors.sub,
-            lineHeight: 1.3,
-            marginBottom: space.sm,
-            textBoxTrim: "trim-both",
-            textBoxEdge: "cap alphabetic",
-          }}
-        >
-          — {slide.label}
-        </div>
         {slide.lead ? (
           <Lead text={slide.lead} colors={colors} marginBottom={space.sm} />
         ) : null}

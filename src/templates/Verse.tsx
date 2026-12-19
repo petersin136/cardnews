@@ -11,7 +11,7 @@ import {
   type ThemeColors,
   type ThemeName,
 } from "../theme.js";
-import { bodyTextStyle, scaleBodyPx } from "../typo.js";
+import { bodyTextStyle, scaleBodyPx, scaleSubPx } from "../typo.js";
 import { useTypo } from "../TypoContext.js";
 import type { ResolvedBg, VerseSlide } from "../types.js";
 import { Chrome, VisualCenter } from "./Chrome.js";
@@ -77,10 +77,13 @@ export function VerseSlideView({
           style={{
             marginTop: space.md,
             fontFamily: fonts.label,
-            fontSize: paper
-              ? Math.round(paperType.verseRef * L.fontScale)
-              : ts("verseRef", L.fontScale),
-            fontWeight: paper ? 600 : 500,
+            fontSize: scaleSubPx(
+              paper
+                ? Math.round(paperType.verseRef * L.fontScale)
+                : ts("verseRef", L.fontScale),
+              typo,
+            ),
+            fontWeight: 600,
             color: colors.accent,
             lineHeight: 1.3,
             paddingBottom: textPadBottom,

@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { root } from "./fonts.js";
 import {
+  BG_UPSCALE_SHARPEN,
   brightnessMul,
   contrastLinearOffset,
   contrastMul,
@@ -11,11 +12,12 @@ import {
   overlay01,
   type BgFilter,
 } from "./bgFilter.js";
-import { CARD, VIDEO, layout, paperLayout, isPaper } from "./theme.js";
+import { CARD, RENDER_SCALE, VIDEO, layout, paperLayout, isPaper } from "./theme.js";
 import type { LayoutMode } from "./layoutMode.js";
 import type { FocusPoint, Post, PostBg, ResolvedBg, Slide, SlideBg } from "./types.js";
 
 export type BgSizeKey = "feed" | "vertical" | "square" | "threads" | "band_feed" | "band_vertical" | "band_closing" | "band_square";
+export type BgCache = Record<string, Buffer>;
 
 function sizeFor(mode: LayoutMode | "threads"): {
   w: number;
@@ -44,13 +46,28 @@ function resolveFocus(focus: PostBg["focus"] | undefined, paper: boolean): PostB
   return undefined;
 }
 
-/** 원본 → 흑백·대비·밝기 → 지정 비율 cover crop */
+function encodeCrop(img: Sharp, format: "jpeg" | "png"): Promise<Buffer> {
+  const sharpened = img.sharpen(BG_UPSCALE_SHARPEN);
+  if (format === "png") {
+    return sharpened
+      .png({ compressionLevel: 6, adaptiveFiltering: true, palette: false })
+      .toBuffer();
+  }
+  return sharpened.jpeg({ quality: 95 }).toBuffer();
+}
+
+/** 원본 → 흑백·대비·밝기 → 지정 비율 cover crop (lanczos3 + 샤픈) */
 export async function cropCover(
   greyscale: Buffer,
   w: number,
   h: number,
   focus: PostBg["focus"],
+  format: "jpeg" | "png" = "jpeg",
 ): Promise<Buffer> {
+  const resizeOpts = {
+    kernel: sharp.kernel.lanczos3,
+  } as const;
+
   if (isPointFocus(focus)) {
     const meta = await sharp(greyscale).metadata();
     const iw = meta.width || w;
@@ -62,11 +79,12 @@ export async function cropCover(
     let top = Math.round(focus.y * ih - sh / 2);
     left = Math.max(0, Math.min(iw - sw, left));
     top = Math.max(0, Math.min(ih - sh, top));
-    return sharp(greyscale)
-      .extract({ left, top, width: sw, height: sh })
-      .resize(w, h)
-      .jpeg({ quality: 90 })
-      .toBuffer();
+    return encodeCrop(
+      sharp(greyscale)
+        .extract({ left, top, width: sw, height: sh })
+        .resize(w, h, resizeOpts),
+      format,
+    );
   }
 
   if (focus === "top" || focus === "bottom" || focus === "center") {
@@ -76,16 +94,24 @@ export async function cropCover(
         : focus === "bottom"
           ? "centre bottom"
           : "centre";
-    return sharp(greyscale)
-      .resize(w, h, { fit: "cover", position: gravity })
-      .jpeg({ quality: 90 })
-      .toBuffer();
+    return encodeCrop(
+      sharp(greyscale).resize(w, h, {
+        fit: "cover",
+        position: gravity,
+        ...resizeOpts,
+      }),
+      format,
+    );
   }
 
-  return sharp(greyscale)
-    .resize(w, h, { fit: "cover", position: sharp.strategy.attention })
-    .jpeg({ quality: 90 })
-    .toBuffer();
+  return encodeCrop(
+    sharp(greyscale).resize(w, h, {
+      fit: "cover",
+      position: sharp.strategy.attention,
+      ...resizeOpts,
+    }),
+    format,
+  );
 }
 
 /** 원본에 bg.filter 적용 (공식은 bgFilter.ts) */
@@ -135,11 +161,11 @@ export async function preprocessPaperColor(srcAbs: string): Promise<Buffer> {
     .toBuffer();
 }
 
-/** 원본 → 흑백·대비 → cover crop 캐시 (feed/vertical/square/threads) */
+/** 원본 → 흑백·대비 → cover crop 캐시 (메모리 버퍼, 디스크 _bg 없음) */
 export async function prepareBgCache(
   post: Post,
-  outDir: string,
-): Promise<Record<string, string> | null> {
+  _outDir?: string,
+): Promise<BgCache | null> {
   if (!post.bg?.src) return null;
   const srcAbs = path.isAbsolute(post.bg.src)
     ? post.bg.src
@@ -149,41 +175,36 @@ export async function prepareBgCache(
     return null;
   }
 
-  const cacheDir = path.join(outDir, "_bg");
-  fs.mkdirSync(cacheDir, { recursive: true });
   const paper = isPaper(post.theme);
   const focus = resolveFocus(post.bg.focus, paper);
-  const out: Record<string, string> = {};
+  const out: BgCache = {};
 
   if (paper) {
     const colorBuf = await preprocessPaperColor(srcAbs);
     const bandSpecs: { key: string; w: number; h: number }[] = [
       {
         key: "band_feed",
-        w: CARD.width,
-        h: Math.round(CARD.height * paperLayout.photoBandFeed),
+        w: CARD.width * RENDER_SCALE,
+        h: Math.round(CARD.height * paperLayout.photoBandFeed) * RENDER_SCALE,
       },
       {
         key: "band_closing",
-        w: CARD.width,
-        h: Math.round(CARD.height * paperLayout.photoBandClosing),
+        w: CARD.width * RENDER_SCALE,
+        h: Math.round(CARD.height * paperLayout.photoBandClosing) * RENDER_SCALE,
       },
       {
         key: "band_vertical",
-        w: VIDEO.width,
-        h: Math.round(VIDEO.height * paperLayout.photoBandVertical),
+        w: VIDEO.width * RENDER_SCALE,
+        h: Math.round(VIDEO.height * paperLayout.photoBandVertical) * RENDER_SCALE,
       },
       {
         key: "band_square",
-        w: CARD.square,
-        h: Math.round(CARD.square * paperLayout.photoBandFeed),
+        w: CARD.square * RENDER_SCALE,
+        h: Math.round(CARD.square * paperLayout.photoBandFeed) * RENDER_SCALE,
       },
     ];
     for (const spec of bandSpecs) {
-      const dest = path.join(cacheDir, `${spec.key}.jpg`);
-      const buf = await cropCover(colorBuf, spec.w, spec.h, focus);
-      fs.writeFileSync(dest, buf);
-      out[spec.key] = dest;
+      out[spec.key] = await cropCover(colorBuf, spec.w, spec.h, focus, "png");
     }
     return out;
   }
@@ -191,17 +212,19 @@ export async function prepareBgCache(
   const filtered = await applyBgFilter(srcAbs, post.bg.filter);
   for (const mode of ["feed", "vertical", "square", "threads"] as const) {
     const { w, h, key } = sizeFor(mode);
-    const dest = path.join(cacheDir, `${key}.jpg`);
-    const buf = await cropCover(filtered, w, h, focus);
-    fs.writeFileSync(dest, buf);
-    out[key] = dest;
+    out[key] = await cropCover(
+      filtered,
+      w * RENDER_SCALE,
+      h * RENDER_SCALE,
+      focus,
+      "png",
+    );
   }
   return out;
 }
 
-function toDataUrl(filePath: string): string {
-  const buf = fs.readFileSync(filePath);
-  return `data:image/jpeg;base64,${buf.toString("base64")}`;
+function toDataUrl(buf: Buffer): string {
+  return `data:image/png;base64,${buf.toString("base64")}`;
 }
 
 function defaultPosition(pageIndex: number, slideBg?: SlideBg): string {
@@ -215,7 +238,7 @@ export function resolveSlideBg(
   slide: Slide,
   pageIndex: number,
   mode: LayoutMode,
-  cache: Record<string, string> | null,
+  cache: BgCache | null,
 ): ResolvedBg {
   if (!post.bg || !cache) return null;
   if (slide.bg?.off) return null;
@@ -242,7 +265,7 @@ export function resolveSlideBg(
     }
 
     const file = cache[key];
-    if (!file || !fs.existsSync(file)) return null;
+    if (!file) return null;
     return {
       dataUrl: toDataUrl(file),
       strength: 1,
@@ -254,7 +277,7 @@ export function resolveSlideBg(
 
   const { key } = sizeFor(mode);
   const file = cache[key];
-  if (!file || !fs.existsSync(file)) return null;
+  if (!file) return null;
 
   const isCover = slide.type === "cover";
   const strength =
@@ -275,19 +298,22 @@ export function resolveSlideBg(
 
 /** sharp로 본문 영역(세로 42% 부근) 평균 휘도 측정 → 필요 시 overlayBoost */
 export async function computeOverlayBoost(
-  cacheFile: string | undefined,
+  cacheBuf: Buffer | undefined,
   width: number,
   height: number,
 ): Promise<number> {
-  if (!cacheFile || !fs.existsSync(cacheFile)) return 0;
+  if (!cacheBuf) return 0;
 
-  const bandTop = Math.floor(height * 0.3);
-  const bandH = Math.floor(height * 0.35);
-  const { data, info } = await sharp(cacheFile)
+  const meta = await sharp(cacheBuf).metadata();
+  const iw = meta.width || width;
+  const ih = meta.height || height;
+  const bandTop = Math.floor(ih * 0.3);
+  const bandH = Math.floor(ih * 0.35);
+  const { data, info } = await sharp(cacheBuf)
     .extract({
-      left: Math.floor(width * 0.1),
+      left: Math.floor(iw * 0.1),
       top: bandTop,
-      width: Math.floor(width * 0.8),
+      width: Math.floor(iw * 0.8),
       height: bandH,
     })
     .raw()

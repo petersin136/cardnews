@@ -146,6 +146,7 @@ export function validatePost(post: unknown): asserts post is Post {
       "letterSpacing",
       "titleSizeScale",
       "bodySizeScale",
+      "subSizeScale",
     ] as const) {
       if (t[key] !== undefined && typeof t[key] !== "number") {
         throw new Error(`typo.${key}는 숫자여야 합니다.`);

@@ -25,8 +25,8 @@
   <div id="app">
     <aside class="sidebar">
       <div class="brand">
-        <h1 class="brand__name">카드뉴스 스튜디오</h1>
-        <p class="brand__handle" id="brandHandle">@handle</p>
+        <h1 class="brand__name" id="brandName">떡한조각 · 신승용</h1>
+        <p class="brand__handle" id="brandHandle">@breadpiece.sy</p>
       </div>
       <div class="current-work" id="currentWorkCard" aria-live="polite">
         <span class="current-work__label">현재 작업 중</span>
@@ -140,6 +140,9 @@
               <ul class="paste-list__items" id="postList"></ul>
             </aside>
             <div class="paste-editor">
+              <div class="paste-toolbar">
+                <button type="button" class="btn btn--ghost" id="btnMobileWrap">모바일 줄바꿈 자동 정렬 (18자)</button>
+              </div>
               <div class="editor" id="editor">
                 <pre class="editor__lines" id="lineNums" aria-hidden="true">1</pre>
                 <textarea id="jsonInput" spellcheck="false" placeholder='{ "id": "...", ... }'></textarea>
@@ -153,6 +156,8 @@
                 <p class="empty-hint">먼저 원고를 붙여넣으세요</p>
               </div>
               <div class="summary-errors" id="summaryErrors" hidden></div>
+              <div class="summary-warnings" id="summaryWarnings" hidden></div>
+              <button type="button" class="btn btn--ghost btn--block" id="btnApplyWrap" hidden>자동 줄바꿈 적용</button>
               <button type="button" class="btn btn--primary btn--block" id="btnSave" disabled>저장</button>
             </aside>
           </div>
@@ -236,13 +241,18 @@
                 <div class="insp-sliders insp-sliders--pair">
                   <div class="knob">
                     <span class="knob__name">제목 크기</span>
-                    <input type="range" class="knob__range" id="typoTitleScale" min="0.80" max="1.40" step="0.05" value="1.05" />
-                    <strong class="knob__val" id="typoTitleScaleVal" data-editable data-for="typoTitleScale" data-fmt="pct100">105%</strong>
+                    <input type="range" class="knob__range" id="typoTitleScale" min="0.70" max="2.00" step="0.05" value="1.10" />
+                    <strong class="knob__val" id="typoTitleScaleVal" data-editable data-for="typoTitleScale" data-fmt="pct100">110%</strong>
                   </div>
                   <div class="knob">
-                    <span class="knob__name">본문 크기</span>
-                    <input type="range" class="knob__range" id="typoBodyScale" min="0.85" max="1.40" step="0.05" value="1.05" />
-                    <strong class="knob__val" id="typoBodyScaleVal" data-editable data-for="typoBodyScale" data-fmt="pct100">105%</strong>
+                    <span class="knob__name">본문·설명 크기</span>
+                    <input type="range" class="knob__range" id="typoBodyScale" min="0.70" max="2.00" step="0.05" value="1.15" />
+                    <strong class="knob__val" id="typoBodyScaleVal" data-editable data-for="typoBodyScale" data-fmt="pct100">115%</strong>
+                  </div>
+                  <div class="knob">
+                    <span class="knob__name">작은 글씨(리드·발음·서명) 크기</span>
+                    <input type="range" class="knob__range" id="typoSubScale" min="0.70" max="2.00" step="0.05" value="1.15" />
+                    <strong class="knob__val" id="typoSubScaleVal" data-editable data-for="typoSubScale" data-fmt="pct100">115%</strong>
                   </div>
                   <div class="knob">
                     <span class="knob__name">제목 줄높이</span>
@@ -352,15 +362,9 @@
               <span class="chk__box" aria-hidden="true"></span>
               <span>전체 선택</span>
             </label>
-            <div class="video-style-pick" id="videoStylePick" role="radiogroup" aria-label="릴스 기본 스타일">
-              <span class="field-label">릴스 기본</span>
-              <label class="chk"><input type="radio" name="videoStyle" value="calm" /><span class="chk__box" aria-hidden="true"></span><span>A 잔잔</span></label>
-              <label class="chk"><input type="radio" name="videoStyle" value="snap" checked /><span class="chk__box" aria-hidden="true"></span><span>B 스냅</span></label>
-              <label class="chk"><input type="radio" name="videoStyle" value="kinetic" /><span class="chk__box" aria-hidden="true"></span><span>C 키네틱</span></label>
-            </div>
             <button type="button" class="btn btn--primary" id="btnBuild">빌드</button>
           </div>
-          <p class="build-style-hint">빌드하면 A·B·C 세 영상을 모두 만들고, 고른 스타일을 reels.mp4로 둡니다. 결과 탭에서 다시 고를 수 있습니다.</p>
+          <p class="build-style-hint">빌드하면 1080×1920 무음 마스터 영상 1개를 만들고, 쇼츠·틱톡은 같은 파일을 씁니다.</p>
           <div class="build-table-wrap">
             <table class="build-table">
               <thead>
@@ -404,11 +408,14 @@
               <button type="button" class="file-tab" role="tab" data-platform="shorts" aria-selected="false">유튜브 쇼츠</button>
               <button type="button" class="file-tab" role="tab" data-platform="community" aria-selected="false">커뮤니티 (투표)</button>
             </div>
-            <label class="switch">
-              <input type="checkbox" id="chkOverview" />
-              <span class="switch__ui" aria-hidden="true"><span class="switch__knob"></span></span>
-              <span class="switch__label">한눈에 보기</span>
-            </label>
+            <div class="result-head-actions">
+              <a class="btn btn--primary" id="btnOriginalZip" hidden href="#">고화질 원본 ZIP 다운로드 (화질 손실 없음)</a>
+              <label class="switch">
+                <input type="checkbox" id="chkOverview" />
+                <span class="switch__ui" aria-hidden="true"><span class="switch__knob"></span></span>
+                <span class="switch__label">한눈에 보기</span>
+              </label>
+            </div>
           </div>
 
           <div class="result-panel">
@@ -439,7 +446,7 @@
       <header class="brand-kit-modal__head">
         <div>
           <h2 id="brandKitTitle">브랜드 로고 · 배너</h2>
-          <p>에디토리얼 톤 로고 4종 · 유튜브 배너 2종 · <code>output/_brand_kit/</code></p>
+          <p>굵은 영문 + 하단 한글 로고 4종 · 유튜브 배너 2종 · <code>output/_brand_kit/</code></p>
         </div>
         <div class="brand-kit-modal__actions">
           <button type="button" class="btn btn--ghost" id="btnBrandKitRender">다시 생성</button>

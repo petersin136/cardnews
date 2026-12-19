@@ -40,7 +40,7 @@
 
 ### 공통 레이아웃
 
-- 안전 영역 사방 **96px** (세로 영상: 위 250 · 아래 380 · 좌우 96)
+- 안전 영역 사방 **96px** (세로 모션 영상: 위 240 · 아래 360 · 좌우 84)
 - `word-break: keep-all`
 
 ## 선택 테마: Paper
@@ -71,12 +71,34 @@
 
 텍스트와 조상에 `overflow:hidden`, 고정 height/max-height, line-clamp, clip-path, mask로 글자를 자르지 않는다. 넘침은 자동 축소만.
 
+## 브랜드 아이덴티티
+
+- 이름: `떡한조각 · 신승용`
+- 핸들: 카드 하단 서명 `@breadpiece.sy · Seungyong Shin` (Pretendard 600, 피드 32px, 골드 핸들 + 아이보리 이름). 스튜디오 사이드바는 짧은 핸들 `@breadpiece.sy`
+- 슬라이드 번호: 우측 상단 `1/6` 제거. 좌측 상단 `— 시리즈 · 01`에 통합 (인스타 캐러셀 배지와 겹치지 않음)
+- 작은 글씨 기본: lead/label 32~34px, pron 36px, meaning 58px, note 38px, ref/cta 32px. `titleSizeScale`/`bodySizeScale`/`subSizeScale`는 70%~200%
+- 로고: 메인 굵은 영문 `BREAD PIECE` + 하단 한글 `떡 한 조각` (그림·아이콘 없음)
+- 키트: `output/_brand_kit/` (`npm run brand-kit` 또는 스튜디오 모달 재생성)
+
+## 모바일 줄바꿈
+
+캡션·스레드·설명은 어절을 쪼개지 않고(`keep-all`) 모바일 폭에 맞춰 줄바꿈한다. 구현은 `src/textWrap.ts`.
+
+- 인스타 캡션 / 릴스 / 틱톡 / 쇼츠 설명: 한 줄 최대 18자(공백 포함, 원어는 시각 폭)
+- Threads 각 글: 한 줄 최대 18자, 글당 500자 제한 유지
+- 페이스북 / 유튜브 커뮤니티: 한 줄 최대 22자
+- 문단 사이 빈 줄은 유지. 해시태그 줄은 한 줄로 둔다
+- 쉼표, 연결 어미, 조사 뒤를 우선 끊고, 짧은 문장은 앞뒤 균형을 맞춘다
+- 해시태그 줄을 제외하고 22자를 넘는 줄이 있으면 스튜디오가 `⚠️ 모바일 줄바꿈 필요: N번째 줄이 너무 깁니다`로 경고한다
+- 빌드 출력(`caption.txt`, Threads `post_N.txt`, `upload.html`)과 스튜디오 복사 텍스트는 이 줄바꿈을 적용한 완성본이다
+
 ## 출력 채널 (플랫폼 렌더 프리셋 — 단순 리사이즈 금지)
 
-- `01_instagram_feed` — 2030 에디토리얼 6장 PNG + caption
-- `02_instagram_reels` — 2030 세로 + A/B/C 모션 reels.mp4
+- `01_instagram_feed` — 2030 에디토리얼 6장 PNG + caption. 1080×1350, deviceScaleFactor 1
+- `02_instagram_reels` — 1080×1920 단일 모션 그래픽 `reels.mp4` (30fps, 약 19.2초, 무음)
+- 스튜디오 결과 탭에서 `[고화질 원본 ZIP 다운로드 (화질 손실 없음)]`으로 PNG/MP4 원본을 받는다. ZIP은 디스크에 저장하지 않고 요청 시에만 스트리밍한다
 - `03_threads` — 2040 글타래 post_1~N + (선택) cover.png
 - `04_facebook` — 5060 시니어 큰글씨·고대비 6장 + 장문 post.txt
-- `05_youtube_shorts` — 쇼츠 안전영역(하단 440·우측 140) shorts.mp4
+- `05_youtube_shorts` — `reels.mp4`와 같은 마스터 영상을 `shorts.mp4`로 둔다
 - `06_youtube_community` — 요약 카드(질문+구절) + Poll 텍스트
-- `07_tiktok` — 1020 프리텐다드 고속 tiktok.mp4 (~19초)
+- `07_tiktok` — `reels.mp4`와 같은 마스터 영상을 `tiktok.mp4`로 둔다

@@ -8,6 +8,11 @@ import sharp from "sharp";
 import { listBrandKitOnDisk, renderBrandKit } from "../src/brandKit.js";
 import { normalizeBgFilter } from "../src/bgFilter.js";
 import { normalizePost } from "../src/normalize.js";
+import {
+  formatWrapWarnings,
+  inspectChannelWrap,
+  wrapChannels,
+} from "../src/textWrap.js";
 import { FONT_OPTIONS, normalizeTypo } from "../src/typo.js";
 import type { UploadStatus } from "../src/types.js";
 import { generateStudioPreviews } from "./bgPreview.js";
@@ -260,11 +265,17 @@ app.get("/api/posts", async (_req, res) => {
 app.post("/api/posts/validate", (req, res) => {
   try {
     const { posts, errors } = parsePostsInput(req.body);
+    const warnings = posts.flatMap((p, i) =>
+      formatWrapWarnings(inspectChannelWrap(p.channels)).map((msg) =>
+        posts.length > 1 ? `${i + 1}번째 게시물 · ${msg}` : msg,
+      ),
+    );
     res.json({
       ok: errors.length === 0,
       count: posts.length,
       ids: posts.map((p) => p.id),
       errors,
+      warnings,
       existing: posts
         .filter((p) => fs.existsSync(safeJoin("posts", `${p.id}.json`)))
         .map((p) => p.id),
@@ -272,6 +283,67 @@ app.post("/api/posts/validate", (req, res) => {
     });
   } catch (e) {
     res.status(400).json({ ok: false, errors: [String(e)] });
+  }
+});
+
+app.post("/api/text/wrap", (req, res) => {
+  try {
+    const raw = req.body?.data ?? req.body;
+    const list = Array.isArray(raw) ? raw : [raw];
+    const wrapped = list.map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const src = item as Record<string, unknown>;
+      const channels = wrapChannels(normalizePost(item).channels);
+      const original =
+        src.channels && typeof src.channels === "object"
+          ? (src.channels as Record<string, unknown>)
+          : {};
+      const nextChannels: Record<string, unknown> = { ...original };
+      const ig = (original.instagram && typeof original.instagram === "object"
+        ? { ...(original.instagram as object) }
+        : {}) as Record<string, unknown>;
+      if (typeof ig.caption === "string") ig.caption = channels.instagram.caption;
+      nextChannels.instagram = ig;
+      const reels = (original.reels && typeof original.reels === "object"
+        ? { ...(original.reels as object) }
+        : {}) as Record<string, unknown>;
+      if (typeof reels.caption === "string") reels.caption = channels.reels.caption;
+      nextChannels.reels = reels;
+      const threads = (original.threads && typeof original.threads === "object"
+        ? { ...(original.threads as object) }
+        : {}) as Record<string, unknown>;
+      if (Array.isArray(threads.posts)) threads.posts = channels.threads.posts;
+      nextChannels.threads = threads;
+      const facebook = (original.facebook && typeof original.facebook === "object"
+        ? { ...(original.facebook as object) }
+        : {}) as Record<string, unknown>;
+      if (typeof facebook.post === "string") facebook.post = channels.facebook.post;
+      if (typeof facebook.reelsCaption === "string" && channels.facebook.reelsCaption) {
+        facebook.reelsCaption = channels.facebook.reelsCaption;
+      }
+      nextChannels.facebook = facebook;
+      const youtube = (original.youtube && typeof original.youtube === "object"
+        ? { ...(original.youtube as object) }
+        : {}) as Record<string, unknown>;
+      if (typeof youtube.description === "string") {
+        youtube.description = channels.youtube.description;
+      }
+      nextChannels.youtube = youtube;
+      const community = (original.community && typeof original.community === "object"
+        ? { ...(original.community as object) }
+        : {}) as Record<string, unknown>;
+      if (typeof community.text === "string") community.text = channels.community.text;
+      nextChannels.community = community;
+      if (original.tiktok && typeof original.tiktok === "object" && channels.tiktok) {
+        const tiktok = { ...(original.tiktok as object) } as Record<string, unknown>;
+        if (typeof tiktok.caption === "string") tiktok.caption = channels.tiktok.caption;
+        nextChannels.tiktok = tiktok;
+      }
+      return { ...src, channels: nextChannels };
+    });
+    res.json({ ok: true, data: Array.isArray(raw) ? wrapped : wrapped[0] });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: String(e) });
   }
 });
 
@@ -750,10 +822,6 @@ app.get("/api/build/stream", (req, res) => {
     res.status(400).end("ids 필요");
     return;
   }
-  const videoStyle = String(req.query.style || "snap");
-  const allowed = new Set(["calm", "snap", "kinetic"]);
-  const style = allowed.has(videoStyle) ? videoStyle : "snap";
-
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
@@ -780,14 +848,14 @@ app.get("/api/build/stream", (req, res) => {
         send("error", { id, message: "원고 없음" });
         continue;
       }
-      send("start", { id, style });
+      send("start", { id });
       await new Promise<void>((resolve) => {
         const child = spawn(
           "npm",
           ["run", "build", `posts/${id}.json`],
           {
             cwd: ROOT,
-            env: { ...process.env, CARDNEWS_VIDEO_STYLE: style },
+            env: { ...process.env },
             shell: true,
           },
         );
@@ -838,7 +906,7 @@ app.get("/api/result/:id", (req, res) => {
       const p = path.join(out, rel);
       return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
     };
-    const ch = post.channels;
+    const ch = wrapChannels(post.channels);
     res.json({
       id,
       series: post.series,
@@ -867,15 +935,17 @@ app.get("/api/result/:id", (req, res) => {
               letter: string;
               label: string;
               blurb: string;
-              file: string;
-              duration: number;
+              file: string | null;
+              duration: number | null;
             }>;
           };
           return {
             selected: meta.selected,
             styles: (meta.styles || []).map((s) => ({
               ...s,
-              url: `/output/${encodeURIComponent(id)}/02_instagram_reels/${s.file}`,
+              url: s.file
+                ? `/output/${encodeURIComponent(id)}/02_instagram_reels/${s.file}`
+                : null,
             })),
           };
         } catch {
@@ -904,7 +974,7 @@ app.get("/api/result/:id", (req, res) => {
         reelsHashtags: ch.reels.hashtags,
         threads: ch.threads.posts.map((text, i) => ({
           index: i + 1,
-          text: readTxt(`03_threads/post_${i + 1}.txt`) || text,
+          text: text || readTxt(`03_threads/post_${i + 1}.txt`),
         })),
         threadsTopic: ch.threads.topic || readTxt("03_threads/topic.txt").trim(),
         facebook: ch.facebook.post || readTxt("04_facebook/post.txt"),
@@ -936,41 +1006,11 @@ app.get("/api/result/:id", (req, res) => {
   }
 });
 
-/** POST /api/result/:id/video-style { style: calm|snap|kinetic } — 선택본을 reels.mp4로 복사 (쇼츠는 별도 렌더) */
-app.post("/api/result/:id/video-style", (req, res) => {
-  try {
-    const id = req.params.id;
-    const style = String(req.body?.style || "");
-    if (!["calm", "snap", "kinetic"].includes(style)) {
-      res.status(400).json({ error: "style은 calm|snap|kinetic" });
-      return;
-    }
-    const reelsDir = path.join(ROOT, "output", id, "02_instagram_reels");
-    const src = path.join(reelsDir, `reels_${style}.mp4`);
-    if (!fs.existsSync(src)) {
-      res.status(404).json({ error: "해당 스타일 영상이 없습니다. 다시 빌드하세요." });
-      return;
-    }
-    fs.copyFileSync(src, path.join(reelsDir, "reels.mp4"));
-    const stylePath = path.join(reelsDir, "style.json");
-    let meta: Record<string, unknown> = {};
-    if (fs.existsSync(stylePath)) {
-      try {
-        meta = JSON.parse(fs.readFileSync(stylePath, "utf8"));
-      } catch {
-        meta = {};
-      }
-    }
-    meta.selected = style;
-    fs.writeFileSync(stylePath, JSON.stringify(meta, null, 2) + "\n", "utf8");
-    res.json({
-      ok: true,
-      selected: style,
-      reels: `/output/${encodeURIComponent(id)}/02_instagram_reels/reels.mp4?t=${Date.now()}`,
-    });
-  } catch (e) {
-    res.status(500).json({ error: String(e) });
-  }
+/** 릴스는 단일 모션 마스터만 만든다. 예전 A/B/C 스타일 교체는 받지 않는다. */
+app.post("/api/result/:id/video-style", (_req, res) => {
+  res.status(410).json({
+    error: "릴스는 단일 마스터 영상만 생성합니다. 스타일 선택은 없습니다.",
+  });
 });
 
 app.get("/api/status/:id", (req, res) => {
@@ -1008,6 +1048,32 @@ app.post("/api/open-folder", (req, res) => {
   }
 });
 
+function streamZipDownload(
+  res: import("express").Response,
+  cwd: string,
+  files: string[],
+  downloadName: string,
+  zipArgs: string[],
+) {
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${downloadName}"`,
+  );
+  const child = spawn("zip", [...zipArgs, "-", ...files], { cwd });
+  child.stdout.pipe(res);
+  child.stderr.on("data", () => {
+    /* zip progress on stderr */
+  });
+  child.on("close", (code) => {
+    if (code !== 0 && !res.headersSent) {
+      res.status(500).json({ error: "zip 생성 실패" });
+      return;
+    }
+    if (code !== 0) res.end();
+  });
+}
+
 app.get("/api/zip/:id", (req, res) => {
   try {
     const id = req.params.id;
@@ -1016,19 +1082,58 @@ app.get("/api/zip/:id", (req, res) => {
       res.status(404).json({ error: "피드 이미지 없음" });
       return;
     }
-    const zipPath = safeJoin("output", id, `${id}_feed.zip`);
     const pngs = fs
       .readdirSync(feed)
       .filter((f) => f.endsWith(".png"))
-      .map((f) => path.join(feed, f));
-    const child = spawn("zip", ["-j", "-q", zipPath, ...pngs], { cwd: ROOT });
-    child.on("close", (code) => {
-      if (code !== 0 || !fs.existsSync(zipPath)) {
-        res.status(500).json({ error: "zip 생성 실패" });
-        return;
+      .sort();
+    streamZipDownload(res, feed, pngs, `${id}_feed.zip`, ["-j", "-q"]);
+  } catch (e) {
+    res.status(500).json({ error: String(e) });
+  }
+});
+
+function collectOriginalMasters(id: string): string[] {
+  const rootDir = safeJoin("output", id);
+  const found: string[] = [];
+  const skip = new Set(["_bg", "_studio_preview", "_bg_variants"]);
+  function walk(rel: string) {
+    const abs = rel ? path.join(rootDir, rel) : rootDir;
+    if (!fs.existsSync(abs)) return;
+    const st = fs.statSync(abs);
+    if (st.isDirectory()) {
+      const name = path.basename(abs);
+      if (rel && (skip.has(name) || name.startsWith("_"))) return;
+      for (const child of fs.readdirSync(abs)) {
+        walk(rel ? `${rel}/${child}` : child);
       }
-      res.download(zipPath, `${id}_feed.zip`);
-    });
+      return;
+    }
+    if (/\.(png|mp4)$/i.test(rel)) found.push(rel);
+  }
+  walk("");
+  return found.sort();
+}
+
+app.get("/api/zip-original/:id", (req, res) => {
+  try {
+    const id = req.params.id;
+    const rootDir = safeJoin("output", id);
+    if (!fs.existsSync(rootDir)) {
+      res.status(404).json({ error: "빌드 결과 없음" });
+      return;
+    }
+    const files = collectOriginalMasters(id);
+    if (!files.length) {
+      res.status(404).json({ error: "원본 PNG/MP4 없음" });
+      return;
+    }
+    streamZipDownload(
+      res,
+      rootDir,
+      files,
+      `${id}_original.zip`,
+      ["-0", "-q"],
+    );
   } catch (e) {
     res.status(500).json({ error: String(e) });
   }
@@ -1127,7 +1232,18 @@ app.post("/api/design-request", async (req, res) => {
   });
 });
 
+function purgeDiskZips(dir: string) {
+  if (!fs.existsSync(dir)) return;
+  for (const name of fs.readdirSync(dir)) {
+    const abs = path.join(dir, name);
+    const st = fs.statSync(abs);
+    if (st.isDirectory()) purgeDiskZips(abs);
+    else if (name.endsWith(".zip")) fs.unlinkSync(abs);
+  }
+}
+
 app.listen(PORT, HOST, () => {
+  purgeDiskZips(path.join(ROOT, "output"));
   console.log(`스튜디오: http://${HOST}:${PORT}`);
   console.log(`         http://studio.localhost:${PORT}`);
   console.log("(127.0.0.1만 수신 — hosts에 studio.localhost → 127.0.0.1)");

@@ -14,8 +14,9 @@
     "titleLineHeight": 1.32,
     "bodyLineHeight": 1.6,
     "letterSpacing": -0.02,
-    "titleSizeScale": 1.05,
-    "bodySizeScale": 1.05
+    "titleSizeScale": 1.10,
+    "bodySizeScale": 1.15,
+    "subSizeScale": 1.15
   },
   "bg": {
     "src": "assets/backgrounds/example.jpg",
@@ -33,7 +34,7 @@
   "slides": [],
   "channels": {
     "instagram": {
-      "caption": "...",
+      "caption": "모바일 기준 한 줄 18자 안팎으로 줄바꿈",
       "hashtags": ["태그"],
       "alt": "대체 텍스트"
     },
@@ -106,8 +107,9 @@
 | `titleLineHeight` | `1.32` | `1.15`~`1.60` | 제목 줄높이 배수 |
 | `bodyLineHeight` | `1.60` | `1.30`~`2.00` | 본문 줄높이 배수 |
 | `letterSpacing` | `-0.02` | `-0.06`~`0.04` | 자간 (em) |
-| `titleSizeScale` | `1.05` | `0.80`~`1.40` (0.05) | 제목 크기 배율 |
-| `bodySizeScale` | `1.05` | `0.85`~`1.40` (0.05) | 본문 크기 배율 |
+| `titleSizeScale` | `1.10` | `0.70`~`2.00` (0.05) | 제목 크기 배율 |
+| `bodySizeScale` | `1.15` | `0.70`~`2.00` (0.05) | 본문·`word.note` 크기 배율 |
+| `subSizeScale` | `1.15` | `0.70`~`2.00` (0.05) | 작은 글씨(label·lead·pron·meaning·ref·cta·handle) 배율 |
 
 폰트 매핑 (10종):
 
@@ -216,19 +218,21 @@
 
 | 폴더 | 타겟 | 차별화 |
 |---|---|---|
-| `01_instagram_feed` | 2030 | 에디토리얼 명조·조판 유지 1080×1350 |
-| `02_instagram_reels` | 2030 | 세로 에디토리얼 + A/B/C 모션 |
+| `01_instagram_feed` | 2030 | 에디토리얼 명조·조판 유지. 1080×1350, deviceScaleFactor 1 |
+| `02_instagram_reels` | 2030 | 1080×1920 단일 모션 그래픽, 30fps, 약 19.2초, 무음 |
 | `03_threads` | 2040 | 표지 1장 + post_1~3 |
 | `04_facebook` | 5060 | 제목 +22%·본문 +25%·굵기 700·오버레이 ≥75% |
-| `05_youtube_shorts` | 3060 | 하단 440·우측 140 안전영역 + 자막 +15% |
+| `05_youtube_shorts` | 3060 | 릴스 마스터와 같은 `shorts.mp4` |
 | `06_youtube_community` | 전체 | 요약 카드(질문+구절) + Poll 텍스트 |
-| `07_tiktok` | 1020 | 프리텐다드 700·120%·중앙 정렬·슬라이드 3.25초 |
+| `07_tiktok` | 1020 | 릴스 마스터와 같은 `tiktok.mp4` |
 
 ### 구스키마 호환
 
 `facebook.text`, `youtube.shorts_title` / `shorts_description` / `community` / `youtube.communityPoll` 형식도 읽으면 자동 변환한다. 원본 JSON 파일은 바꾸지 않는다.
 
-세로(9:16) 릴스는 1080×1920, 위 250px·아래 380px 안전 영역, 글자 +8%. 쇼츠는 하단 440·우측 140.
+레이아웃 좌표는 1080 기준이고, Playwright `deviceScaleFactor: 1`로 피드 1080×1350, 정사각 1080×1080 PNG를 저장한다. 배경은 lanczos3 업스케일 후 샤픈한다. 빌드 시 `output/{id}/`를 비우고 `status.json`만 복원한다.
+
+영상은 HTML 타임라인(`window.__setTime`)으로 1080×1920, 30fps, 슬라이드당 3.2초, 약 19.2초, H.264 CRF 18, 무음(`-an`) 마스터 1개만 만든다. 안전 영역은 위 240·아래 360·좌우 84. 쇼츠·틱톡은 이 파일을 복사한다.
 
 ## verify[]
 

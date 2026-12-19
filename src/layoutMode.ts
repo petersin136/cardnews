@@ -40,9 +40,22 @@ export const SHORTS = {
   fontScale: 1.12,
 } as const;
 
+/** 상단 크롬 라벨 아래부터 하단 안전영역까지 밴드의 세로 중앙 */
+function bandCenterY(
+  height: number,
+  safeTop: number,
+  safeBottom: number,
+  chromeReserve: number,
+): number {
+  const top = safeTop + chromeReserve;
+  const bottom = height - safeBottom;
+  return (top + bottom) / 2;
+}
+
+const CHROME_LABEL_RESERVE = 56;
+
 export function getLayout(mode: LayoutMode = "feed"): LayoutConfig {
   if (mode === "vertical") {
-    const contentH = VERTICAL.height - VERTICAL.safeTop - VERTICAL.safeBottom;
     return {
       mode,
       width: VERTICAL.width,
@@ -52,16 +65,20 @@ export function getLayout(mode: LayoutMode = "feed"): LayoutConfig {
       safeTop: VERTICAL.safeTop,
       safeBottom: VERTICAL.safeBottom,
       fontScale: VERTICAL.fontScale,
-      showChrome: false,
-      contentCenterY: VERTICAL.safeTop + contentH / 2,
+      showChrome: true,
+      contentCenterY: bandCenterY(
+        VERTICAL.height,
+        VERTICAL.safeTop,
+        VERTICAL.safeBottom,
+        CHROME_LABEL_RESERVE,
+      ),
       handleBottom: VERTICAL.safeBottom,
-      ctaBottom: VERTICAL.safeBottom + 48,
+      ctaBottom: VERTICAL.safeBottom + 96,
       textAlign: "start",
     };
   }
 
   if (mode === "shorts") {
-    const contentH = SHORTS.height - SHORTS.safeTop - SHORTS.safeBottom;
     return {
       mode,
       width: SHORTS.width,
@@ -71,15 +88,21 @@ export function getLayout(mode: LayoutMode = "feed"): LayoutConfig {
       safeTop: SHORTS.safeTop,
       safeBottom: SHORTS.safeBottom,
       fontScale: SHORTS.fontScale,
-      showChrome: false,
-      contentCenterY: SHORTS.safeTop + contentH / 2,
+      showChrome: true,
+      contentCenterY: bandCenterY(
+        SHORTS.height,
+        SHORTS.safeTop,
+        SHORTS.safeBottom,
+        CHROME_LABEL_RESERVE,
+      ),
       handleBottom: SHORTS.safeBottom,
-      ctaBottom: SHORTS.safeBottom + 48,
+      ctaBottom: SHORTS.safeBottom + 96,
       textAlign: "start",
     };
   }
 
   if (mode === "square") {
+    const safeBottom = CARD.safe + 48;
     return {
       mode,
       width: CARD.square,
@@ -87,16 +110,22 @@ export function getLayout(mode: LayoutMode = "feed"): LayoutConfig {
       safeX: CARD.safe,
       safeRight: CARD.safe,
       safeTop: CARD.safe,
-      safeBottom: CARD.safe + 40,
+      safeBottom,
       fontScale: 1,
       showChrome: true,
-      contentCenterY: CARD.square * layout.visualCenter,
+      contentCenterY: bandCenterY(
+        CARD.square,
+        CARD.safe,
+        safeBottom,
+        CHROME_LABEL_RESERVE,
+      ),
       handleBottom: layout.handleBottom,
       ctaBottom: layout.ctaBottom,
       textAlign: "start",
     };
   }
 
+  const safeBottom = layout.handleBottom + 72;
   return {
     mode: "feed",
     width: CARD.width,
@@ -104,10 +133,15 @@ export function getLayout(mode: LayoutMode = "feed"): LayoutConfig {
     safeX: CARD.safe,
     safeRight: CARD.safe,
     safeTop: CARD.safe,
-    safeBottom: layout.handleBottom + 40,
+    safeBottom,
     fontScale: 1,
     showChrome: true,
-    contentCenterY: CARD.height * layout.visualCenter,
+    contentCenterY: bandCenterY(
+      CARD.height,
+      CARD.safe,
+      safeBottom,
+      CHROME_LABEL_RESERVE,
+    ),
     handleBottom: layout.handleBottom,
     ctaBottom: layout.ctaBottom,
     textAlign: "start",

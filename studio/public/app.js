@@ -23,8 +23,9 @@
     titleLineHeight: 1.32,
     bodyLineHeight: 1.6,
     letterSpacing: -0.02,
-    titleSizeScale: 1.05,
-    bodySizeScale: 1.05,
+    titleSizeScale: 1.1,
+    bodySizeScale: 1.15,
+    subSizeScale: 1.15,
   };
   const FONT_OPTIONS = [
     { id: "notoserif", label: "본명조 — 정통 성경·단행본 명조" },
@@ -44,20 +45,19 @@
       key: "instagram",
       label: "인스타 피드 (2030)",
       short: "인스타",
-      badge: "2030 에디토리얼: 선택한 명조·조판 유지 · 1080×1350 저장용 카드",
+      badge: "2030 에디토리얼: 선택한 명조·조판 유지 · 1080×1350 카드",
     },
     {
       key: "reels",
       label: "릴스 (2030)",
       short: "릴스",
-      badge: "2030 감성 숏폼: 에디토리얼 명조 유지 · A/B/C 모션 30~36초 호흡",
+      badge: "1080×1920 단일 모션 · 약 19.2초 · 무음. 쇼츠·틱톡과 같은 파일",
     },
     {
       key: "tiktok",
       label: "틱톡 (1020)",
       short: "틱톡",
-      badge:
-        "1020 세대 맞춤: 프리텐다드 굵은 고딕 자동 적용 · 19초 빠른 템포 숏폼",
+      badge: "릴스 마스터와 같은 1080×1920 무음 영상",
     },
     {
       key: "threads",
@@ -76,7 +76,7 @@
       key: "shorts",
       label: "유튜브 쇼츠",
       short: "쇼츠",
-      badge: "쇼츠 UI 안전영역: 하단 440px·우측 140px 비움 · 자막 +15% 확대",
+      badge: "릴스 마스터와 같은 1080×1920 무음 영상",
     },
     {
       key: "community",
@@ -224,8 +224,14 @@
       titleLineHeight: clampNum(raw.titleLineHeight, 1.15, 1.6, d.titleLineHeight),
       bodyLineHeight: clampNum(raw.bodyLineHeight, 1.3, 2, d.bodyLineHeight),
       letterSpacing: clampNum(raw.letterSpacing, -0.06, 0.04, d.letterSpacing),
-      titleSizeScale: stepScale(raw.titleSizeScale, 0.8, 1.4, d.titleSizeScale),
-      bodySizeScale: stepScale(raw.bodySizeScale, 0.85, 1.4, d.bodySizeScale),
+      titleSizeScale: stepScale(raw.titleSizeScale, 0.7, 2, d.titleSizeScale),
+      bodySizeScale: stepScale(raw.bodySizeScale, 0.7, 2, d.bodySizeScale),
+      subSizeScale: stepScale(
+        raw.subSizeScale != null ? raw.subSizeScale : d.subSizeScale,
+        0.7,
+        2,
+        d.subSizeScale,
+      ),
     };
   }
 
@@ -239,7 +245,8 @@
       a.bodyLineHeight === b.bodyLineHeight &&
       a.letterSpacing === b.letterSpacing &&
       a.titleSizeScale === b.titleSizeScale &&
-      a.bodySizeScale === b.bodySizeScale
+      a.bodySizeScale === b.bodySizeScale &&
+      a.subSizeScale === b.subSizeScale
     );
   }
 
@@ -1151,6 +1158,7 @@
         errBox.textContent = "";
       }
       setPasteSaveEnabled(false);
+      showWrapWarnings([]);
       return;
     }
     let parsed;
@@ -1168,6 +1176,7 @@
         errBox.hidden = false;
         errBox.textContent = "JSON 형식이 올바르지 않습니다.";
       }
+      showWrapWarnings([]);
       setPasteSaveEnabled(false);
       return;
     }
@@ -1190,6 +1199,7 @@
         errBox.hidden = false;
         errBox.textContent = msgs.join("\n");
       }
+      showWrapWarnings([]);
       setPasteSaveEnabled(false);
       return;
     }
@@ -1204,7 +1214,48 @@
       errBox.hidden = true;
       errBox.textContent = "";
     }
+    showWrapWarnings(data.warnings || []);
     setPasteSaveEnabled(true);
+  }
+
+  function showWrapWarnings(warnings) {
+    const box = $("#summaryWarnings");
+    const btn = $("#btnApplyWrap");
+    const list = Array.isArray(warnings) ? warnings.filter(Boolean) : [];
+    if (box) {
+      box.hidden = list.length === 0;
+      box.textContent = list.join("\n");
+    }
+    if (btn) btn.hidden = list.length === 0;
+  }
+
+  async function applyMobileWrap() {
+    const raw = $("#jsonInput").value.trim();
+    if (!raw) return toast("먼저 원고를 붙여넣으세요", "warn");
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return toast("JSON 형식이 올바르지 않습니다.", "err");
+    }
+    try {
+      const res = await fetch("/api/text/wrap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: parsed }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        toast(data.error || "줄바꿈 정렬 실패", "err");
+        return;
+      }
+      $("#jsonInput").value = JSON.stringify(data.data, null, 2);
+      syncLineNums();
+      await autoValidate();
+      toast("모바일 줄바꿈을 적용했습니다.", "ok");
+    } catch (e) {
+      toast(String(e), "err");
+    }
   }
 
   async function savePosts() {
@@ -1426,6 +1477,7 @@
     };
     setRange("typoTitleScale", "typoTitleScaleVal", t.titleSizeScale, "pct100");
     setRange("typoBodyScale", "typoBodyScaleVal", t.bodySizeScale, "pct100");
+    setRange("typoSubScale", "typoSubScaleVal", t.subSizeScale, "pct100");
     setRange("typoTitleLh", "typoTitleLhVal", t.titleLineHeight, "fixed2");
     setRange("typoBodyLh", "typoBodyLhVal", t.bodyLineHeight, "fixed2");
     setRange("typoTracking", "typoTrackingVal", t.letterSpacing, "em");
@@ -1919,11 +1971,6 @@
     el.querySelector(".progress-bar > span").style.width = `${pct}%`;
   }
 
-  function selectedVideoStyle() {
-    const el = document.querySelector('input[name="videoStyle"]:checked');
-    return el?.value || "snap";
-  }
-
   function startBuild(ids) {
     if (!ids.length) return toast("게시물을 선택하세요.", "warn");
     const buildIds = [...ids];
@@ -1940,14 +1987,8 @@
     });
     saveMap(STORAGE_FAIL, fails);
 
-    const style = selectedVideoStyle();
-    try {
-      localStorage.setItem("studio.videoStyle", style);
-    } catch {
-      /* ignore */
-    }
     const es = new EventSource(
-      `/api/build/stream?ids=${buildIds.map(encodeURIComponent).join(",")}&style=${encodeURIComponent(style)}`,
+      `/api/build/stream?ids=${buildIds.map(encodeURIComponent).join(",")}`,
     );
     const appendLog = (html) => {
       const pre = $("#buildLog");
@@ -2096,6 +2137,20 @@
 
   function renderKitEmpty() {
     $("#kitBody").innerHTML = `<p class="empty-hint">요일을 선택하세요</p>`;
+    syncOriginalZip(null, false);
+  }
+
+  function syncOriginalZip(id, ready) {
+    const a = $("#btnOriginalZip");
+    if (!a) return;
+    if (!id || !ready) {
+      a.hidden = true;
+      a.removeAttribute("href");
+      return;
+    }
+    a.hidden = false;
+    a.href = `/api/zip-original/${encodeURIComponent(id)}`;
+    a.setAttribute("download", `${id}_original.zip`);
   }
 
   async function loadResult(id) {
@@ -2105,6 +2160,7 @@
     if (post && (!post.built || post.needsRebuild)) {
       state.resultData = { id, series: post.series };
       renderKit(state.resultData);
+      syncOriginalZip(id, false);
       return;
     }
     const res = await fetch(`/api/result/${encodeURIComponent(id)}`);
@@ -2113,6 +2169,7 @@
       if (post && !post.built) {
         state.resultData = { id, series: post.series };
         renderKit(state.resultData);
+        syncOriginalZip(id, false);
         return;
       }
       toast(data.error || "결과 없음", "err");
@@ -2122,6 +2179,7 @@
     state.resultData = data;
     if (post) post.status = data.status || post.status;
     renderKit(data);
+    syncOriginalZip(id, true);
   }
 
   function hashTagsLine(tags) {
@@ -2146,7 +2204,7 @@
       over = n > opts.maxBytes;
       countHtml = `<span class="copy-block__count${over ? " is-over" : ""}">${n}/${opts.maxBytes}B</span>`;
     }
-    return `<div class="copy-block${over ? " is-over" : ""}">
+    return `<div class="copy-block copy-block--mobile${over ? " is-over" : ""}">
       <div class="copy-block__head">
         <span class="copy-block__label">${escapeHtml(label)}</span>
         ${countHtml}
@@ -2156,30 +2214,17 @@
     </div>`;
   }
 
-  function reelsStylesHtml(data) {
-    const pack = data.reelsStyles;
-    if (pack?.styles?.length) {
-      const cards = pack.styles
-        .map((s) => {
-          const on = s.id === pack.selected;
-          return `<article class="reel-style${on ? " is-selected" : ""}" data-style="${escapeHtml(s.id)}">
-            <div class="reel-style__head">
-              <strong>${escapeHtml(s.letter)} ${escapeHtml(s.label)}</strong>
-              <span class="reel-style__dur">${Number(s.duration || 0).toFixed(1)}s</span>
-            </div>
-            <p class="reel-style__blurb">${escapeHtml(s.blurb || "")}</p>
-            <video class="media media--reel" controls preload="metadata" src="${escapeHtml(s.url)}?t=${Date.now()}"></video>
-            <button type="button" class="btn ${on ? "btn--ghost" : "btn--primary"} btn--block" data-pick-style="${escapeHtml(s.id)}" ${on ? "disabled" : ""}>${on ? "선택됨 · reels.mp4" : "이 스타일로 확정"}</button>
-          </article>`;
-        })
-        .join("");
-      return `<div class="reel-styles">${cards}</div>
-        <p class="kit-hint">세 안을 비교한 뒤 하나를 고르면 업로드용 reels.mp4 / shorts.mp4가 바뀝니다.</p>`;
+  function masterReelHtml(data) {
+    if (!data.reels) {
+      return `<p class="empty-hint">마스터 영상 없음 — 빌드하면 1080×1920, 약 19초, 무음 영상 1개가 만들어집니다.</p>`;
     }
-    if (data.reels) {
-      return `<video class="media" controls src="${escapeHtml(data.reels)}"></video>`;
-    }
-    return `<p class="empty-hint">영상 없음 — 다시 빌드하면 A·B·C 세 스타일이 생성됩니다.</p>`;
+    const src = `${data.reels}?t=${Date.now()}`;
+    const file = `${data.id || "reels"}_reels.mp4`;
+    return `<div class="master-reel">
+      <video class="media media--reel" controls preload="metadata" src="${escapeHtml(src)}"></video>
+      <a class="btn btn--primary" href="${escapeHtml(data.reels)}" download="${escapeHtml(file)}">마스터 영상 다운로드</a>
+      <p class="kit-hint">1080×1920 · 약 19.2초 · 무음. 쇼츠·틱톡은 같은 파일을 사용합니다.</p>
+    </div>`;
   }
 
   function galleryHtml(urls, square = false) {
@@ -2237,43 +2282,6 @@
         });
       });
     });
-    $$("[data-pick-style]", root).forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const style = btn.dataset.pickStyle;
-        if (!state.resultDayId || !style) return;
-        btn.disabled = true;
-        try {
-          const res = await fetch(
-            `/api/result/${encodeURIComponent(state.resultDayId)}/video-style`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ style }),
-            },
-          );
-          const data = await res.json();
-          if (!res.ok) {
-            toast(data.error || "스타일 확정 실패", "err");
-            btn.disabled = false;
-            return;
-          }
-          toast(`${style} 스타일로 확정`, "ok");
-          try {
-            localStorage.setItem("studio.videoStyle", style);
-          } catch {
-            /* ignore */
-          }
-          const radio = document.querySelector(
-            `input[name="videoStyle"][value="${style}"]`,
-          );
-          if (radio) radio.checked = true;
-          await loadResult(state.resultDayId);
-        } catch (e) {
-          toast(String(e), "err");
-          btn.disabled = false;
-        }
-      });
-    });
     const up = root.querySelector("[data-upload]");
     if (up) {
       up.addEventListener("change", async () => {
@@ -2319,11 +2327,14 @@
         <p>${escapeHtml(data.id)} · ${escapeHtml(pl?.label || platformKey)}</p>
         ${badge}
       </div>
-      <label class="chk">
-        <input type="checkbox" data-upload="${escapeHtml(data.id)}" data-key="${platformKey}" ${done ? "checked" : ""} />
-        <span class="chk__box" aria-hidden="true"></span>
-        <span>업로드 완료</span>
-      </label>
+      <div class="kit-head__actions">
+        <a class="btn btn--primary btn--compact" href="/api/zip-original/${encodeURIComponent(data.id)}" download="${escapeHtml(data.id)}_original.zip">고화질 원본 ZIP 다운로드 (화질 손실 없음)</a>
+        <label class="chk">
+          <input type="checkbox" data-upload="${escapeHtml(data.id)}" data-key="${platformKey}" ${done ? "checked" : ""} />
+          <span class="chk__box" aria-hidden="true"></span>
+          <span>업로드 완료</span>
+        </label>
+      </div>
     </div>`;
   }
 
@@ -2340,7 +2351,7 @@
       const tagsOver = tagCount > 5;
       body =
         galleryHtml(data.images) +
-        `<div class="copy-block" id="${captionId}-wrap">
+        `<div class="copy-block copy-block--mobile" id="${captionId}-wrap">
           <div class="copy-block__head">
             <span class="copy-block__label">캡션</span>
             <button type="button" class="btn btn--ghost" data-copy="${captionId}">복사</button>
@@ -2366,7 +2377,7 @@
         ? t.reelsHashtags.length
         : 0;
       body =
-        reelsStylesHtml(data) +
+        masterReelHtml(data) +
         (data.reelsCover
           ? `<p class="kit-hint">커버 이미지: 피드 1장과 동일</p>${galleryHtml([data.reelsCover])}`
           : `<p class="kit-hint">커버 이미지 없음</p>`) +
@@ -2732,6 +2743,8 @@
     });
     ta.addEventListener("scroll", syncLineScroll);
     $("#btnSave").addEventListener("click", savePosts);
+    $("#btnMobileWrap")?.addEventListener("click", applyMobileWrap);
+    $("#btnApplyWrap")?.addEventListener("click", applyMobileWrap);
     $("#btnNewPost").addEventListener("click", clearPasteEditor);
     $("#postList").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-id]");
@@ -2965,6 +2978,7 @@
     };
     bindTypoRange("typoTitleScale", "titleSizeScale", "typoTitleScaleVal", "pct100");
     bindTypoRange("typoBodyScale", "bodySizeScale", "typoBodyScaleVal", "pct100");
+    bindTypoRange("typoSubScale", "subSizeScale", "typoSubScaleVal", "pct100");
     bindTypoRange("typoTitleLh", "titleLineHeight", "typoTitleLhVal", "fixed2");
     bindTypoRange("typoBodyLh", "bodyLineHeight", "typoBodyLhVal", "fixed2");
     bindTypoRange("typoTracking", "letterSpacing", "typoTrackingVal", "em");
@@ -3119,7 +3133,9 @@
       const res = await fetch("/api/brand");
       const data = await res.json();
       const cfg = data.brand || {};
-      if (cfg.handle) $("#brandHandle").textContent = cfg.handle;
+      if (cfg.brandName && $("#brandName")) $("#brandName").textContent = cfg.brandName;
+      const sideHandle = cfg.shortHandle || cfg.handle;
+      if (sideHandle) $("#brandHandle").textContent = sideHandle;
       state.defaultTypo = normalizeTypo(cfg.defaultTypo);
       state.weekMeta =
         cfg.weekMeta && typeof cfg.weekMeta === "object" ? cfg.weekMeta : {};
@@ -3131,7 +3147,9 @@
       try {
         const res = await fetch("./brand.config.json");
         const cfg = await res.json();
-        if (cfg.handle) $("#brandHandle").textContent = cfg.handle;
+        if (cfg.brandName && $("#brandName")) $("#brandName").textContent = cfg.brandName;
+        const sideHandle = cfg.shortHandle || cfg.handle;
+        if (sideHandle) $("#brandHandle").textContent = sideHandle;
         state.defaultTypo = normalizeTypo(cfg.defaultTypo);
         state.weekMeta =
           cfg.weekMeta && typeof cfg.weekMeta === "object" ? cfg.weekMeta : {};
@@ -3149,17 +3167,6 @@
       state.focusMode = localStorage.getItem(STORAGE_FOCUS) === "1";
     } catch {
       state.focusMode = false;
-    }
-    try {
-      const vs = localStorage.getItem("studio.videoStyle");
-      if (vs && ["calm", "snap", "kinetic"].includes(vs)) {
-        const radio = document.querySelector(
-          `input[name="videoStyle"][value="${vs}"]`,
-        );
-        if (radio) radio.checked = true;
-      }
-    } catch {
-      /* ignore */
     }
     updateSliderFill($("#coverStrength"));
     updateSliderFill($("#slideStrength"));

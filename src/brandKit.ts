@@ -1,6 +1,6 @@
 /**
- * 하이엔드 에디토리얼 브랜드 키트
- * — 프로필 로고 4종 (1000×1000) + 유튜브 배너 2종 (2560×1440)
+ * 타이포 브랜드 키트 — 굵은 영문 BREAD PIECE + 하단 한글
+ * 프로필 로고 4종 (1000×1000) + 유튜브 배너 2종 (2560×1440)
  * 출력: output/_brand_kit/
  */
 import fs from "node:fs";
@@ -16,56 +16,59 @@ const C = {
   bg: "#121110",
   ivory: "#EDE6D8",
   gold: "#C49A45",
-  goldSoft: "rgba(196, 154, 69, 0.45)",
+  goldRing: "rgba(196, 154, 69, 0.35)",
   mute: "#9A9184",
+  paper: "#F4EEE3",
+  ink: "#1A1816",
+  burgundy: "#8C2D19",
 } as const;
 
 export const BRAND_KIT_FILES = [
   {
-    id: "logo_A_editorial_kr",
-    file: "logo_A_editorial_kr.png",
+    id: "logo_A_bold_serif_dark",
+    file: "logo_A_bold_serif_dark.png",
     kind: "logo" as const,
-    label: "A · 문예지 워드마크",
+    label: "A · 굵은 세리프 다크",
     w: 1000,
     h: 1000,
   },
   {
-    id: "logo_B_monogram_en",
-    file: "logo_B_monogram_en.png",
+    id: "logo_B_heavy_sans_dark",
+    file: "logo_B_heavy_sans_dark.png",
     kind: "logo" as const,
-    label: "B · 영문 모노그램",
+    label: "B · 굵은 고딕 다크",
     w: 1000,
     h: 1000,
   },
   {
-    id: "logo_C_single_seal",
-    file: "logo_C_single_seal.png",
+    id: "logo_C_ivory_classic",
+    file: "logo_C_ivory_classic.png",
     kind: "logo" as const,
-    label: "C · 단글자 인장",
+    label: "C · 아이보리 클래식",
     w: 1000,
     h: 1000,
   },
   {
-    id: "logo_D_minimal_line",
-    file: "logo_D_minimal_line.png",
+    id: "logo_D_horizontal_badge",
+    file: "logo_D_horizontal_badge.png",
     kind: "logo" as const,
-    label: "D · 라인 심볼",
+    label: "D · 가로 배지",
     w: 1000,
     h: 1000,
   },
   {
-    id: "banner_A_dark_editorial",
-    file: "banner_A_dark_editorial.png",
+    id: "banner_A_dark",
+    file: "banner_A_dark.png",
     kind: "banner" as const,
-    label: "배너 A · 다크 에디토리얼",
+    label: "배너 A · 다크",
     w: 2560,
     h: 1440,
   },
   {
-    id: "banner_B_minimal_left",
-    file: "banner_B_minimal_left.png",
+    id: "banner_B_ivory",
+    file: "banner_B_ivory.png",
     kind: "banner" as const,
-    label: "배너 B · 좌측 북커버",
+    label: "배너 B · 아이보리",
     w: 2560,
     h: 1440,
   },
@@ -73,13 +76,15 @@ export const BRAND_KIT_FILES = [
 
 export type BrandKitAsset = (typeof BRAND_KIT_FILES)[number];
 
+const KEEP_FILES = new Set(BRAND_KIT_FILES.map((a) => a.file));
+
 const GRAIN = `
 .grain::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.045;
+  opacity: 0.04;
   background-image: url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.88 0 0 0 0 0.82 0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`,
   )}");
@@ -87,7 +92,7 @@ const GRAIN = `
   mix-blend-mode: overlay;
 }`;
 
-function shell(w: number, h: number, body: string): string {
+function shell(w: number, h: number, bg: string, body: string): string {
   return `<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -99,14 +104,14 @@ html, body {
   width: ${w}px;
   height: ${h}px;
   overflow: hidden;
-  background: ${C.bg};
+  background: ${bg};
   -webkit-font-smoothing: antialiased;
 }
 .canvas {
   position: relative;
   width: ${w}px;
   height: ${h}px;
-  background: ${C.bg};
+  background: ${bg};
   overflow: hidden;
 }
 ${GRAIN}
@@ -116,20 +121,41 @@ ${GRAIN}
 </html>`;
 }
 
-/** 원형 크롭 안전 원 — 반경 = 캔버스 반폭의 65% */
+/** 원형 프로필 — 메인 영문이 가로 62~68%를 채우도록 중앙 배치 */
 function logoSafeCss(): string {
   return `
 .safe {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 650px;
-  height: 650px;
-  margin: -325px 0 0 -325px;
+  width: 680px;
+  height: 680px;
+  margin: -340px 0 0 -340px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+}
+.mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.en {
+  font-weight: 700;
+  color: ${C.ivory};
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.kr {
+  font-weight: 700;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
 }`;
 }
 
@@ -137,48 +163,52 @@ function logoA(): string {
   return shell(
     1000,
     1000,
+    C.bg,
     `<div class="canvas grain">
 <style>
 ${logoSafeCss()}
-.mark {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
+.ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 936px;
+  height: 936px;
+  margin: -468px 0 0 -468px;
+  border-radius: 50%;
+  border: 2px solid ${C.goldRing};
+  pointer-events: none;
 }
-.line1, .line2 {
-  font-family: "Noto Serif KR", "Hahmlet", serif;
-  font-weight: 700;
-  font-size: 118px;
-  line-height: 1.12;
+.line {
+  font-family: "Hahmlet", "Noto Serif", serif;
+  font-size: 164px;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
   color: ${C.ivory};
-  letter-spacing: 0.42em;
-  padding-left: 0.42em;
 }
-.line2 { margin-top: 10px; }
+.line.gold { color: ${C.gold}; }
 .rule {
-  width: 48px;
-  height: 2px;
-  margin-top: 36px;
+  width: 56px;
+  height: 3px;
+  margin: 24px 0;
   background: ${C.gold};
 }
-.en {
-  margin-top: 22px;
-  font-family: "Noto Serif", "Noto Serif KR", serif;
-  font-weight: 400;
-  font-size: 18px;
-  color: ${C.mute};
-  letter-spacing: 0.28em;
-  padding-left: 0.28em;
-  text-transform: uppercase;
+.kr {
+  font-family: "Noto Serif KR", "Noto Serif", serif;
+  font-size: 42px;
+  color: ${C.ivory};
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
 }
 </style>
+<div class="ring" aria-hidden="true"></div>
 <div class="safe">
   <div class="mark">
-    <div class="line1">떡 한</div>
-    <div class="line2">조 각</div>
-    <div class="rule"></div>
-    <div class="en">BREAD PIECE</div>
+    <div class="stack">
+      <div class="en line">BREAD</div>
+      <div class="en line gold">PIECE</div>
+    </div>
+    <div class="rule" aria-hidden="true"></div>
+    <div class="kr">떡 한 조각</div>
   </div>
 </div>
 </div>`,
@@ -189,70 +219,35 @@ function logoB(): string {
   return shell(
     1000,
     1000,
+    C.bg,
     `<div class="canvas grain">
 <style>
 ${logoSafeCss()}
-.ring {
-  position: relative;
-  width: 420px;
-  height: 420px;
-  border-radius: 50%;
-  border: 1.5px solid ${C.goldSoft};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.mono {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  font-family: "Noto Serif", "Noto Serif KR", serif;
-  font-weight: 400;
-  font-size: 168px;
-  line-height: 1;
+.line {
+  font-family: "Pretendard", sans-serif;
+  font-weight: 800;
+  font-size: 204px;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
   color: ${C.ivory};
-  letter-spacing: 0.02em;
 }
-.mono .div {
-  width: 1px;
-  height: 112px;
-  background: ${C.gold};
-  opacity: 0.85;
-  flex-shrink: 0;
-}
-.cap {
-  margin-top: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-.dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: ${C.gold};
-}
-.verse {
-  font-family: "Noto Serif", "Noto Serif KR", serif;
-  font-weight: 400;
-  font-size: 16px;
-  color: ${C.mute};
-  letter-spacing: 0.22em;
-  padding-left: 0.22em;
+.dot { color: ${C.gold}; }
+.kr {
+  margin-top: 28px;
+  font-family: "Noto Serif KR", "Noto Serif", serif;
+  font-size: 40px;
+  color: ${C.gold};
+  letter-spacing: 0.15em;
+  padding-left: 0.15em;
 }
 </style>
 <div class="safe">
-  <div class="ring">
-    <div class="mono">
-      <span>B</span>
-      <span class="div" aria-hidden="true"></span>
-      <span>S</span>
+  <div class="mark">
+    <div class="stack">
+      <div class="en line">BREAD</div>
+      <div class="en line">PIECE<span class="dot">.</span></div>
     </div>
-  </div>
-  <div class="cap">
-    <span class="dot" aria-hidden="true"></span>
-    <span class="verse">JOHN 6:48</span>
+    <div class="kr">떡 한 조각 · 신승용</div>
   </div>
 </div>
 </div>`,
@@ -263,36 +258,39 @@ function logoC(): string {
   return shell(
     1000,
     1000,
+    C.paper,
     `<div class="canvas grain">
 <style>
 ${logoSafeCss()}
-.seal {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.line {
+  font-family: "Hahmlet", "Noto Serif", serif;
+  font-size: 164px;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  color: ${C.ink};
 }
-.glyph {
-  font-family: "Noto Serif KR", "Hahmlet", serif;
-  font-weight: 700;
-  font-size: 280px;
-  line-height: 1;
-  color: ${C.ivory};
-  letter-spacing: 0;
+.rule {
+  width: 60px;
+  height: 3px;
+  margin: 24px 0;
+  background: ${C.burgundy};
 }
-.stamp {
-  position: absolute;
-  top: 28px;
-  right: -8px;
-  width: 8px;
-  height: 8px;
-  background: ${C.gold};
+.kr {
+  font-family: "Noto Serif KR", "Noto Serif", serif;
+  font-size: 42px;
+  color: ${C.burgundy};
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
 }
 </style>
 <div class="safe">
-  <div class="seal">
-    <span class="glyph">떡</span>
-    <span class="stamp" aria-hidden="true"></span>
+  <div class="mark">
+    <div class="stack">
+      <div class="en line">BREAD</div>
+      <div class="en line">PIECE</div>
+    </div>
+    <div class="rule" aria-hidden="true"></div>
+    <div class="kr">떡 한 조각</div>
   </div>
 </div>
 </div>`,
@@ -303,38 +301,51 @@ function logoD(): string {
   return shell(
     1000,
     1000,
+    C.bg,
     `<div class="canvas grain">
 <style>
 ${logoSafeCss()}
-.symbol {
-  position: relative;
-  width: 280px;
-  height: 220px;
+.frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 680px;
 }
-.arch {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 48px;
-  height: 70px;
+.bar {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-.beam {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 1.5px;
-  height: 168px;
-  margin-left: -0.75px;
+.bar span {
+  display: block;
+  height: 2px;
   background: ${C.gold};
+}
+.bar.top { margin-bottom: 28px; }
+.bar.bot { margin-top: 28px; }
+.main {
+  font-family: "Hahmlet", "Noto Serif", serif;
+  font-size: 88px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: ${C.ivory};
+  white-space: nowrap;
+}
+.kr {
+  margin-top: 18px;
+  font-family: "Noto Serif KR", "Noto Serif", serif;
+  font-size: 38px;
+  color: ${C.gold};
+  letter-spacing: 0.08em;
 }
 </style>
 <div class="safe">
-  <div class="symbol" aria-hidden="true">
-    <svg class="arch" viewBox="0 0 280 70" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M14 52 C70 8, 210 8, 266 52" stroke="${C.ivory}" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M36 58 C90 28, 190 28, 244 58" stroke="${C.gold}" stroke-width="1.5" stroke-linecap="round" opacity="0.75"/>
-    </svg>
-    <div class="beam"></div>
+  <div class="frame">
+    <div class="bar top" aria-hidden="true"><span></span><span></span></div>
+    <div class="en main">BREAD PIECE</div>
+    <div class="kr">떡 한 조각 · 생명의 떡</div>
+    <div class="bar bot" aria-hidden="true"><span></span><span></span></div>
   </div>
 </div>
 </div>`,
@@ -344,12 +355,6 @@ ${logoSafeCss()}
 /** 유튜브 안전 영역 1546×423 — 캔버스 정중앙 */
 function bannerSafeCss(): string {
   return `
-.vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 70% 55% at 50% 48%, transparent 35%, rgba(0,0,0,0.38) 100%);
-  pointer-events: none;
-}
 .safe {
   position: absolute;
   left: 50%;
@@ -359,7 +364,27 @@ function bannerSafeCss(): string {
   margin: -211.5px 0 0 -773px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
+  text-align: center;
+}
+.title {
+  font-family: "Hahmlet", "Noto Serif", serif;
+  font-weight: 700;
+  font-size: 148px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.title .gold { color: ${C.gold}; }
+.sub {
+  margin-top: 36px;
+  font-family: "Noto Serif KR", "Noto Serif", serif;
+  font-weight: 700;
+  font-size: 38px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
 }`;
 }
 
@@ -367,44 +392,17 @@ function bannerA(): string {
   return shell(
     2560,
     1440,
+    C.bg,
     `<div class="canvas grain">
 <style>
 ${bannerSafeCss()}
-.safe { align-items: center; text-align: center; }
-.label {
-  font-family: "Noto Serif", "Noto Serif KR", serif;
-  font-weight: 400;
-  font-size: 22px;
-  color: ${C.gold};
-  letter-spacing: 0.22em;
-  padding-left: 0.22em;
-  margin-bottom: 36px;
-}
-.title {
-  font-family: "Noto Serif KR", "Hahmlet", serif;
-  font-weight: 700;
-  font-size: 64px;
-  line-height: 1.28;
-  color: ${C.ivory};
-  letter-spacing: -0.01em;
-  max-width: 1400px;
-}
-.title .gold { color: ${C.gold}; }
-.sig {
-  margin-top: 40px;
-  font-family: "Noto Serif KR", "Noto Serif", serif;
-  font-weight: 400;
-  font-size: 20px;
-  color: ${C.mute};
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
+.title { color: ${C.ivory}; }
+.sub { color: ${C.ivory}; }
+.sub .gold { color: ${C.gold}; }
 </style>
-<div class="vignette"></div>
 <div class="safe">
-  <div class="label">JOHN 6 : 48  ·  I AM THE BREAD OF LIFE</div>
-  <div class="title">떡 한 조각, <span class="gold">생명의 떡</span>을 나누는 곳</div>
-  <div class="sig">원어 한 단어 · 말씀 바로 읽기 · 설교 한 조각 &nbsp;&nbsp;|&nbsp;&nbsp; @breadpiece.sy · Seungyong Shin</div>
+  <div class="title">BREAD <span class="gold">PIECE</span></div>
+  <div class="sub">“떡 한 조각, 생명의 떡을 나누는 곳” <span class="gold">— 요한복음 6:48 · 신승용</span></div>
 </div>
 </div>`,
   );
@@ -414,78 +412,42 @@ function bannerB(): string {
   return shell(
     2560,
     1440,
+    C.paper,
     `<div class="canvas grain">
 <style>
 ${bannerSafeCss()}
-.safe {
-  align-items: flex-start;
-  flex-direction: row;
-  gap: 36px;
-  padding-left: 8px;
-}
-.bar {
-  width: 2px;
-  align-self: stretch;
-  min-height: 160px;
-  background: ${C.gold};
-  flex-shrink: 0;
-  margin-top: 8px;
-  margin-bottom: 8px;
-}
-.copy {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  text-align: left;
-  gap: 22px;
-}
-.main {
-  font-family: "Noto Serif KR", "Hahmlet", serif;
-  font-weight: 700;
-  font-size: 72px;
-  line-height: 1.2;
-  color: ${C.ivory};
-  letter-spacing: -0.015em;
-}
-.sub {
-  font-family: "Noto Serif KR", "Noto Serif", serif;
-  font-weight: 400;
-  font-size: 28px;
-  color: ${C.mute};
-  letter-spacing: 0.02em;
-}
+.title { color: ${C.ink}; }
+.title .gold { color: ${C.burgundy}; }
+.sub { color: ${C.ink}; }
+.sub .gold { color: ${C.burgundy}; }
 </style>
-<div class="vignette"></div>
 <div class="safe">
-  <div class="bar" aria-hidden="true"></div>
-  <div class="copy">
-    <div class="main">떡한조각 · 신승용</div>
-    <div class="sub">생명의 떡을 나누는 곳 (요 6:48)</div>
-  </div>
+  <div class="title">BREAD <span class="gold">PIECE</span></div>
+  <div class="sub">“떡 한 조각, 생명의 떡을 나누는 곳” <span class="gold">— 요한복음 6:48 · 신승용</span></div>
 </div>
 </div>`,
   );
 }
 
 const BUILDERS: Record<string, () => string> = {
-  logo_A_editorial_kr: logoA,
-  logo_B_monogram_en: logoB,
-  logo_C_single_seal: logoC,
-  logo_D_minimal_line: logoD,
-  banner_A_dark_editorial: bannerA,
-  banner_B_minimal_left: bannerB,
+  logo_A_bold_serif_dark: logoA,
+  logo_B_heavy_sans_dark: logoB,
+  logo_C_ivory_classic: logoC,
+  logo_D_horizontal_badge: logoD,
+  banner_A_dark: bannerA,
+  banner_B_ivory: bannerB,
 };
 
 async function waitFonts(page: import("playwright").Page) {
   await page.evaluate(`(async () => {
     const queries = [
-      '700 118px "Noto Serif KR"',
-      '400 168px "Noto Serif"',
-      '700 280px "Noto Serif KR"',
-      '700 64px "Noto Serif KR"',
-      '400 22px "Noto Serif"',
-      '400 72px Hahmlet',
+      '700 164px Hahmlet',
+      '800 204px Pretendard',
+      '700 88px Hahmlet',
+      '700 148px Hahmlet',
+      '700 42px "Noto Serif KR"',
+      '700 40px "Noto Serif KR"',
+      '700 38px "Noto Serif KR"',
     ];
     await document.fonts.ready;
     for (const q of queries) {
@@ -495,12 +457,23 @@ async function waitFonts(page: import("playwright").Page) {
   })()`);
 }
 
+function wipeStaleAssets() {
+  ensureDir(OUT);
+  for (const name of fs.readdirSync(OUT)) {
+    if (!KEEP_FILES.has(name)) {
+      fs.rmSync(path.join(OUT, name), { recursive: true, force: true });
+    }
+  }
+}
+
 export async function renderBrandKit(opts?: {
   only?: string[];
 }): Promise<{ outDir: string; files: string[] }> {
-  ensureDir(OUT);
+  wipeStaleAssets();
   const targets = opts?.only?.length
-    ? BRAND_KIT_FILES.filter((a) => opts.only!.includes(a.id) || opts.only!.includes(a.file))
+    ? BRAND_KIT_FILES.filter(
+        (a) => opts.only!.includes(a.id) || opts.only!.includes(a.file),
+      )
     : [...BRAND_KIT_FILES];
 
   const browser = await chromium.launch({ headless: true });

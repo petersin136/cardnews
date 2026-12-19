@@ -1,5 +1,7 @@
 {
-  "handle": "@handle",
+  "brandName": "떡한조각 · 신승용",
+  "handle": "@breadpiece.sy · Seungyong Shin",
+  "shortHandle": "@breadpiece.sy",
   "defaultTheme": "night",
   "defaultTypo": {
     "fontFamily": "nanumgothic",
@@ -8,8 +10,9 @@
     "titleLineHeight": 1.32,
     "bodyLineHeight": 1.6,
     "letterSpacing": -0.02,
-    "titleSizeScale": 1.05,
-    "bodySizeScale": 1.05
+    "titleSizeScale": 1.1,
+    "bodySizeScale": 1.15,
+    "subSizeScale": 1.15
   },
   "weekMeta": {
     "2027-01-04": {

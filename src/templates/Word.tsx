@@ -16,7 +16,7 @@ import {
 import {
   bodyTextStyle,
   scaleBodyPx,
-  scaleTitlePx,
+  scaleSubPx,
   titleTextStyle,
 } from "../typo.js";
 import { useTypo } from "../TypoContext.js";
@@ -96,13 +96,16 @@ export function WordSlideView({
         <div
           data-check-clip
           style={{
-            marginTop: space.lg,
+            marginTop: space.md,
             fontFamily: fonts.label,
-            fontSize: paper
-              ? Math.round(paperType.wordPron * L.fontScale)
-              : ts("wordPron", L.fontScale),
-            fontWeight: 500,
-            color: colors.sub,
+            fontSize: scaleSubPx(
+              paper
+                ? Math.round(paperType.wordPron * L.fontScale)
+                : ts("wordPron", L.fontScale),
+              typo,
+            ),
+            fontWeight: 600,
+            color: paper ? colors.text : colors.text,
             letterSpacing: "0.05em",
             lineHeight: 1.3,
           }}
@@ -115,7 +118,8 @@ export function WordSlideView({
           style={{
             ...titleCss,
             marginTop: space.sm,
-            fontSize: scaleTitlePx(
+            fontWeight: 700,
+            fontSize: scaleSubPx(
               paper
                 ? Math.round(paperType.wordMeaning * L.fontScale)
                 : ts("wordMeaning", L.fontScale),
@@ -129,7 +133,7 @@ export function WordSlideView({
 
         <div
           style={{
-            marginTop: space.lg,
+            marginTop: space.md,
             width: paper
               ? Math.round(paperType.wordRuleWidth * L.fontScale)
               : ts("wordRuleWidth", L.fontScale),
@@ -149,7 +153,8 @@ export function WordSlideView({
                 : ts("wordNote", L.fontScale),
               typo,
             ),
-            color: paper ? colors.text : colors.sub,
+            color: paper ? colors.text : colors.text,
+            opacity: paper ? 1 : 0.94,
             textAlign: paper ? "left" : "center",
             paddingBottom: textPadBottom,
           }}

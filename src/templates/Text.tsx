@@ -14,6 +14,7 @@ import {
 import {
   bodyTextStyle,
   scaleBodyPx,
+  scaleSubPx,
   scaleTitlePx,
   titleTextStyle,
 } from "../typo.js";
@@ -63,7 +64,7 @@ export function TextSlideView({
               data-check-clip
               style={{
                 fontFamily: fonts.label,
-                fontSize: Math.round(paperType.textLead * L.fontScale),
+                fontSize: scaleSubPx(Math.round(paperType.textLead * L.fontScale), typo),
                 fontWeight: 600,
                 color: colors.accent,
                 lineHeight: 1.35,
@@ -132,9 +133,9 @@ export function TextSlideView({
             style={{
               marginTop: space.lg,
               fontFamily: fonts.label,
-              fontSize: ts("textRef", L.fontScale),
-              fontWeight: paper ? 600 : 500,
-              color: paper ? colors.accent : colors.sub,
+              fontSize: scaleSubPx(ts("textRef", L.fontScale), typo),
+              fontWeight: 600,
+              color: paper ? colors.accent : colors.text,
               lineHeight: 1.3,
               paddingBottom: textPadBottom,
             }}

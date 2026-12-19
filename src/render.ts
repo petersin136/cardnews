@@ -7,6 +7,7 @@ import {
   computeOverlayBoost,
   prepareBgCache,
   resolveSlideBg,
+  type BgCache,
 } from "./bg.js";
 import { fontFaceCss, root } from "./fonts.js";
 import type { LayoutMode } from "./layoutMode.js";
@@ -20,7 +21,16 @@ import {
   type PlatformProfile,
 } from "./platformProfiles.js";
 import { validatePost } from "./schema.js";
-import { CARD, VIDEO, overflowFit, themes } from "./theme.js";
+import { masterCardPng } from "./pngMaster.js";
+import {
+  CARD,
+  OUTPUT,
+  RENDER_SCALE,
+  VIDEO,
+  outputSizeForMode,
+  overflowFit,
+  themes,
+} from "./theme.js";
 import type {
   BrandConfig,
   CoverSlide,
@@ -34,13 +44,10 @@ import { CommunitySummaryView } from "./templates/CommunitySummary.js";
 import { DEFAULT_TYPO, type Typo } from "./typo.js";
 import { TypoProvider } from "./TypoContext.js";
 import { LayoutProvider } from "./LayoutContext.js";
+import { wrapChannels } from "./textWrap.js";
 import { buildUploadHtml } from "./uploadHtml.js";
-import {
-  buildAllVideoStyles,
-  buildVerticalVideo,
-  copyFile,
-  ensureDir,
-} from "./video.js";
+import { renderMotionMaster } from "./motionVideo.js";
+import { copyFile, ensureDir, shareMasterVideo } from "./video.js";
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -335,7 +342,7 @@ async function resolveBgForSlide(
   slide: Slide,
   pageIndex: number,
   mode: LayoutMode,
-  cache: Record<string, string> | null,
+  cache: BgCache | null,
   profile?: PlatformProfile,
 ): Promise<ResolvedBg> {
   const base = resolveSlideBg(post, slide, pageIndex, mode, cache);
@@ -401,6 +408,8 @@ async function renderSlidePng(
     type: "png",
     clip: { x: 0, y: 0, width: L.width, height: L.height },
   });
+  const outSize = outputSizeForMode(mode);
+  await masterCardPng(outFile, outSize.w, outSize.h);
   return issues;
 }
 
@@ -451,7 +460,7 @@ async function buildOverview(
   post: Post,
   handle: string,
   outPath: string,
-  cache: Record<string, string> | null,
+  cache: BgCache | null,
 ) {
   const total = post.slides.length;
   const cols = Math.min(3, total);
@@ -508,6 +517,12 @@ async function buildOverview(
     type: "png",
     clip: { x: 0, y: 0, width, height },
   });
+  const scale = OUTPUT.width / CARD.width;
+  await masterCardPng(
+    outPath,
+    Math.round(width * scale),
+    Math.round(height * scale),
+  );
 }
 
 function writeTextOutputs(
@@ -680,6 +695,8 @@ function writeTextOutputs(
   );
 }
 
+let restoreUploadStatus: (() => void) | null = null;
+
 async function main() {
   const inputArg = process.argv[2];
   if (!inputArg) {
@@ -698,10 +715,25 @@ async function main() {
   const raw = loadJson<unknown>(postPath);
   validatePost(raw);
   const post = normalizePost(raw);
+  post.channels = wrapChannels(post.channels);
   const brand = loadJson<BrandConfig>(path.join(root, "brand.config.json"));
+  const cardHandle = brand.handle;
 
   const outDir = path.join(root, "output", post.id);
+  const statusPath = path.join(outDir, "status.json");
+  let savedStatus: string | null = null;
+  if (fs.existsSync(statusPath)) {
+    savedStatus = fs.readFileSync(statusPath, "utf8");
+  }
+  restoreUploadStatus = () => {
+    if (!savedStatus) return;
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(statusPath, savedStatus, "utf8");
+  };
+
   fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  console.log(`✓ 출력 폴더 초기화: output/${post.id}/`);
 
   const dirs = {
     outDir,
@@ -712,31 +744,24 @@ async function main() {
     shorts: path.join(outDir, PLATFORM_PROFILES.shorts.folder),
     community: path.join(outDir, PLATFORM_PROFILES.community.folder),
     tiktok: path.join(outDir, PLATFORM_PROFILES.tiktok.folder),
-    workVertical: path.join(outDir, "_vertical"),
-    workShorts: path.join(outDir, "_shorts"),
-    workTiktok: path.join(outDir, "_tiktok"),
   };
   for (const d of Object.values(dirs)) ensureDir(d);
 
   const baseTypo = post.typo ?? DEFAULT_TYPO;
   const fbProfile = PLATFORM_PROFILES.facebook;
-  const shortsProfile = PLATFORM_PROFILES.shorts;
-  const tiktokProfile = PLATFORM_PROFILES.tiktok;
   const fbTypo = applyProfileTypo(baseTypo, fbProfile);
-  const shortsTypo = applyProfileTypo(baseTypo, shortsProfile);
-  const tiktokTypo = applyProfileTypo(baseTypo, tiktokProfile);
 
   const bgCache = await prepareBgCache(post, outDir);
   if (bgCache) {
     console.log(
       post.theme === "paper"
-        ? "✓ paper 사진 띠 캐시 (_bg/band_*.jpg)"
-        : "✓ 흑백 배경 캐시 (_bg/feed|vertical|square.jpg)",
+        ? "✓ paper 사진 띠 캐시 (메모리)"
+        : "✓ 흑백 배경 캐시 (메모리)",
     );
   }
 
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ deviceScaleFactor: 1 });
+  const page = await browser.newPage({ deviceScaleFactor: RENDER_SCALE });
 
   await page.setContent(
     htmlDocument('<div style="font-family:MaruBuri">가</div>'),
@@ -745,9 +770,6 @@ async function main() {
   await assertFontsLoaded(page);
 
   const allIssues: ClipIssue[] = [];
-  const vertPngs: string[] = [];
-  const shortsPngs: string[] = [];
-  const tiktokPngs: string[] = [];
 
   for (let i = 0; i < post.slides.length; i++) {
     const slide = post.slides[i];
@@ -767,7 +789,7 @@ async function main() {
       page,
       slide,
       post,
-      brand.handle,
+      cardHandle,
       pageNum,
       "feed",
       feedFile,
@@ -795,7 +817,7 @@ async function main() {
       page,
       slide,
       post,
-      brand.handle,
+      cardHandle,
       pageNum,
       "feed",
       fbFile,
@@ -804,91 +826,10 @@ async function main() {
     );
     allIssues.push(...fbIssues);
     console.log(`✓ facebook 5060 ${name}`);
-
-    const vertBg = await resolveBgForSlide(
-      post,
-      slide,
-      i,
-      "vertical",
-      bgCache,
-      PLATFORM_PROFILES.reels,
-    );
-    const vertFile = path.join(dirs.workVertical, name);
-    const vertIssues = await renderSlidePng(
-      page,
-      slide,
-      post,
-      brand.handle,
-      pageNum,
-      "vertical",
-      vertFile,
-      vertBg,
-      { typo: baseTypo },
-    );
-    allIssues.push(...vertIssues);
-    vertPngs.push(vertFile);
-    console.log(`✓ vertical ${name}`);
-
-    const shortsBg = await resolveBgForSlide(
-      post,
-      slide,
-      i,
-      "shorts",
-      bgCache,
-      shortsProfile,
-    );
-    const shortsFile = path.join(dirs.workShorts, name);
-    const shortsIssues = await renderSlidePng(
-      page,
-      slide,
-      post,
-      brand.handle,
-      pageNum,
-      "shorts",
-      shortsFile,
-      shortsBg,
-      { typo: shortsTypo, textAlign: shortsProfile.textAlign },
-    );
-    allIssues.push(...shortsIssues);
-    shortsPngs.push(shortsFile);
-    console.log(`✓ shorts ${name}`);
-
-    const tiktokBg = await resolveBgForSlide(
-      post,
-      slide,
-      i,
-      "vertical",
-      bgCache,
-      tiktokProfile,
-    );
-    const tiktokFile = path.join(dirs.workTiktok, name);
-    const hook =
-      i === 0 ? post.channels.tiktok?.hookText?.trim() || undefined : undefined;
-    const tiktokIssues = await renderSlidePng(
-      page,
-      slide,
-      post,
-      brand.handle,
-      pageNum,
-      "vertical",
-      tiktokFile,
-      tiktokBg,
-      {
-        typo: tiktokTypo,
-        textAlign: tiktokProfile.textAlign,
-        hookBanner: hook,
-      },
-    );
-    allIssues.push(...tiktokIssues);
-    tiktokPngs.push(tiktokFile);
-    console.log(`✓ tiktok ${name}`);
   }
 
-  const vertCapture = path.join(outDir, "vertical_slide_01.png");
-  copyFile(vertPngs[0], vertCapture);
-
   const overviewPath = path.join(outDir, "overview.png");
-  await buildOverview(page, post, brand.handle, overviewPath, bgCache);
+  await buildOverview(page, post, cardHandle, overviewPath, bgCache);
   console.log(`✓ overview.png`);
 
   // 커뮤니티 요약 카드 (질문 + 구절)
@@ -924,7 +865,7 @@ async function main() {
               verseRef: summary.verseRef,
               colors,
               theme: post.theme,
-              handle: brand.handle,
+              handle: cardHandle,
               series: post.series,
               resolvedBg: squareBg,
             }),
@@ -944,10 +885,9 @@ async function main() {
       type: "png",
       clip: { x: 0, y: 0, width: L.width, height: L.height },
     });
+    await masterCardPng(squarePath, OUTPUT.square, OUTPUT.square);
     console.log(`✓ community cover_square.png (요약 카드)`);
   }
-
-  await browser.close();
 
   const clipLines = allIssues.map(formatClipMessage);
   writeTextOutputs(dirs, post, clipLines);
@@ -956,6 +896,7 @@ async function main() {
     for (const line of clipLines) {
       console.error(`잘림: ${line}`);
     }
+    await browser.close();
     throw new Error(
       `잘림 검사 실패 (${allIssues.length}건). checklist.txt에 기록했습니다.\n` +
         clipLines.map((l) => `- ${l}`).join("\n"),
@@ -963,57 +904,40 @@ async function main() {
   }
   console.log("✓ 잘림 검사 통과");
 
-  const preferredStyle =
-    process.env.CARDNEWS_VIDEO_STYLE ||
-    (post as { videoStyle?: string }).videoStyle ||
-    "snap";
-  const { durations, selected } = await buildAllVideoStyles(
-    vertPngs,
-    post.slides,
-    dirs.reels,
-    preferredStyle,
+  const reelsPath = path.join(dirs.reels, "reels.mp4");
+  const duration = await renderMotionMaster(
+    page,
+    post,
+    cardHandle,
+    bgCache,
+    reelsPath,
+    path.join(outDir, "_frames"),
   );
-  const duration = durations[selected] ?? Object.values(durations)[0] ?? 0;
-  console.log(`✓ reels.mp4 ← ${selected} (${duration.toFixed(1)}s)`);
   if (duration > VIDEO.maxDuration) {
     console.warn(
       `경고: 영상 길이가 ${VIDEO.maxDuration}초를 초과합니다 (${duration.toFixed(1)}초).`,
     );
   }
-
-  const shortsDur = await buildVerticalVideo(
-    shortsPngs,
-    post.slides,
-    path.join(dirs.shorts, "shorts.mp4"),
-    shortsProfile.videoStyle || "snap",
-  );
-  console.log(`✓ shorts.mp4 (${shortsDur.toFixed(1)}s, 쇼츠 안전영역)`);
-
-  const tiktokDur = await buildVerticalVideo(
-    tiktokPngs,
-    post.slides,
-    path.join(dirs.tiktok, "tiktok.mp4"),
-    tiktokProfile.videoStyle || "kinetic",
-    {
-      fixedHoldSec: tiktokProfile.fixedHoldSec ?? 3.25,
-      crossfade: 0.22,
-    },
-  );
-  console.log(`✓ tiktok.mp4 (${tiktokDur.toFixed(1)}s, 1020 고속)`);
   fs.writeFileSync(
-    path.join(dirs.tiktok, "style.json"),
+    path.join(dirs.reels, "style.json"),
     JSON.stringify(
       {
-        profile: "tiktok",
-        font: "pretendard",
-        holdSec: tiktokProfile.fixedHoldSec ?? 3.25,
-        duration: tiktokDur,
+        engine: "motion-1080",
+        width: VIDEO.width,
+        height: VIDEO.height,
+        fps: VIDEO.fps,
+        duration,
+        audio: false,
+        file: "reels.mp4",
       },
       null,
       2,
     ) + "\n",
     "utf8",
   );
+  shareMasterVideo(reelsPath, path.join(dirs.shorts, "shorts.mp4"));
+  shareMasterVideo(reelsPath, path.join(dirs.tiktok, "tiktok.mp4"));
+  console.log(`✓ shorts.mp4 · tiktok.mp4 ← reels.mp4`);
 
   fs.writeFileSync(
     path.join(outDir, "upload.html"),
@@ -1022,17 +946,37 @@ async function main() {
   );
   console.log(`✓ upload.html`);
 
-  fs.rmSync(dirs.workVertical, { recursive: true, force: true });
-  fs.rmSync(dirs.workShorts, { recursive: true, force: true });
-  fs.rmSync(dirs.workTiktok, { recursive: true, force: true });
+  await browser.close();
+
+  for (const junk of [
+    path.join(outDir, "_frames"),
+    path.join(outDir, "_bg"),
+    path.join(outDir, "vertical_slide_01.png"),
+  ]) {
+    fs.rmSync(junk, { recursive: true, force: true });
+  }
+  for (const name of fs.readdirSync(outDir)) {
+    if (name.endsWith(".zip")) {
+      fs.rmSync(path.join(outDir, name), { force: true });
+    }
+  }
+
+  if (savedStatus) {
+    fs.writeFileSync(statusPath, savedStatus, "utf8");
+    console.log("✓ status.json 복원");
+  }
 
   console.log(`\n완료: output/${post.id}/`);
   console.log(`overview: output/${post.id}/overview.png`);
-  console.log(`세로 1장면: output/${post.id}/vertical_slide_01.png`);
-  console.log(`틱톡: output/${post.id}/07_tiktok/tiktok.mp4`);
+  console.log(`영상: output/${post.id}/02_instagram_reels/reels.mp4`);
 }
 
 main().catch((err) => {
+  try {
+    restoreUploadStatus?.();
+  } catch {
+    /* ignore */
+  }
   console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 });

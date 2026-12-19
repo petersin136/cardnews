@@ -150,10 +150,13 @@ export function buildUploadHtml(post: Post): string {
     border: 1px solid var(--line);
     border-radius: 6px;
     white-space: pre-wrap;
-    word-break: break-word;
-    font-size: 13px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-size: 15px;
+    line-height: 1.55;
     color: var(--text);
-    max-height: 220px;
+    max-width: 20em;
+    max-height: 280px;
     overflow: auto;
   }
   .check {

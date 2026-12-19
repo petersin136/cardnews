@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { wrapChannelText, WRAP_MOBILE } from "./textWrap.js";
 import { normalizeTypo, type Typo } from "./typo.js";
 import type { Channels, Post, PostBg } from "./types.js";
 
@@ -157,7 +158,7 @@ export function normalizeChannels(raw: unknown): Channels {
       pollOptions: pollOptionsRaw.length ? pollOptionsRaw.slice(0, 4) : undefined,
     },
     tiktok: {
-      caption: tiktokCaption,
+      caption: tiktokCaption ? wrapChannelText(tiktokCaption, WRAP_MOBILE) : "",
       hookText:
         typeof tiktokRaw.hookText === "string" && tiktokRaw.hookText.trim()
           ? tiktokRaw.hookText.trim()
@@ -269,12 +270,19 @@ export function normalizePost(raw: unknown): Post {
     verify: Array.isArray(p.verify) ? (p.verify as Post["verify"]) : [],
     bg: bg?.src ? bg : undefined,
     typo: normalizeTypo(typoRaw, readBrandDefaultTypo()),
-    videoStyle:
-      p.videoStyle === "calm" ||
-      p.videoStyle === "snap" ||
-      p.videoStyle === "kinetic"
-        ? p.videoStyle
-        : undefined,
+    videoStyle: (() => {
+      const raw =
+        p.videoStyle === "calm" ||
+        p.videoStyle === "snap" ||
+        p.videoStyle === "kinetic"
+          ? p.videoStyle
+          : p.reelStyle === "calm" ||
+              p.reelStyle === "snap" ||
+              p.reelStyle === "kinetic"
+            ? p.reelStyle
+            : undefined;
+      return raw;
+    })(),
   };
 }
 

@@ -138,7 +138,9 @@ export type Post = {
 };
 
 export type BrandConfig = {
+  brandName?: string;
   handle: string;
+  shortHandle?: string;
   defaultTheme?: ThemeName;
   defaultTypo?: Partial<Typo>;
 };

@@ -53,6 +53,44 @@ export function slideHoldSeconds(
   return Math.min(VIDEO.maxHold, Math.max(VIDEO.minHold * holdScale, scaled));
 }
 
+export function shareMasterVideo(src: string, dest: string) {
+  ensureDir(path.dirname(dest));
+  if (fs.existsSync(dest)) fs.unlinkSync(dest);
+  try {
+    fs.linkSync(src, dest);
+  } catch {
+    fs.copyFileSync(src, dest);
+  }
+}
+
+/** 프레임 시퀀스를 1080p 무음 H.264로 묶는다. */
+export function encodeSilentFrames(
+  pattern: string,
+  outPath: string,
+): Promise<void> {
+  return runFfmpeg([
+    "-y",
+    "-framerate",
+    String(VIDEO.fps),
+    "-i",
+    pattern,
+    "-r",
+    String(VIDEO.fps),
+    "-c:v",
+    "libx264",
+    "-preset",
+    "medium",
+    "-crf",
+    "18",
+    "-pix_fmt",
+    "yuv420p",
+    "-an",
+    "-movflags",
+    "+faststart",
+    outPath,
+  ]);
+}
+
 function runFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) {
@@ -98,6 +136,33 @@ export async function buildVerticalVideo(
   const fps = VIDEO.fps;
   const w = VIDEO.width;
   const h = VIDEO.height;
+  const hiW = w * 2;
+  const hiH = h * 2;
+  const framePrep = `scale=${hiW}:${hiH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${hiW}:${hiH}`;
+  const frameFinish = `unsharp=5:5:0.5:5:5:0.0,format=yuv420p`;
+  const encode = [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "slow",
+    "-crf",
+    "18",
+    "-maxrate",
+    "8M",
+    "-bufsize",
+    "16M",
+    "-pix_fmt",
+    "yuv420p",
+    "-profile:v",
+    "high",
+    "-level",
+    "4.2",
+    "-movflags",
+    "+faststart",
+    "-r",
+    String(fps),
+    "-an",
+  ];
 
   if (pngPaths.length === 1) {
     const d = holds[0];
@@ -110,16 +175,10 @@ export async function buildVerticalVideo(
       "-i",
       pngPaths[0],
       "-vf",
-      `scale=${w * 2}:${h * 2}:force_original_aspect_ratio=increase,crop=${w * 2}:${h * 2},${zp},format=yuv420p`,
+      `${framePrep},${zp},${frameFinish}`,
       "-t",
       String(d),
-      "-r",
-      String(fps),
-      "-c:v",
-      "libx264",
-      "-pix_fmt",
-      "yuv420p",
-      "-an",
+      ...encode,
       outPath,
     ]);
     return d;
@@ -135,7 +194,7 @@ export async function buildVerticalVideo(
     const frames = Math.max(1, Math.round(holds[i] * fps));
     const zp = zoompanExpr(style, i, frames);
     filters.push(
-      `[${i}:v]scale=${w * 2}:${h * 2}:force_original_aspect_ratio=increase,crop=${w * 2}:${h * 2},${zp},trim=duration=${holds[i]},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`,
+      `[${i}:v]${framePrep},${zp},trim=duration=${holds[i]},setpts=PTS-STARTPTS,${frameFinish}[v${i}]`,
     );
   }
 
@@ -165,13 +224,7 @@ export async function buildVerticalVideo(
     filterComplex,
     "-map",
     "[vout]",
-    "-r",
-    String(fps),
-    "-c:v",
-    "libx264",
-    "-pix_fmt",
-    "yuv420p",
-    "-an",
+    ...encode,
     "-t",
     total.toFixed(3),
     outPath,
@@ -180,29 +233,29 @@ export async function buildVerticalVideo(
   return total;
 }
 
-/** A/B/C 세 스타일 모두 생성 후 선택본을 reels.mp4로 복사 */
-export async function buildAllVideoStyles(
+/** 선택된 스타일 1개만 reels.mp4로 생성한다. */
+export async function buildSelectedVideoStyle(
   pngPaths: string[],
   slides: Slide[],
   reelsDir: string,
-  preferred: VideoStyleId | string = "snap",
-): Promise<{ durations: Record<string, number>; selected: VideoStyleId }> {
+  preferred: VideoStyleId | string = "calm",
+): Promise<{ duration: number; selected: VideoStyleId }> {
   const selected = videoStyleById(preferred).id;
-  const durations: Record<string, number> = {};
   ensureDir(reelsDir);
-
-  for (const style of VIDEO_STYLES) {
-    const out = path.join(reelsDir, `reels_${style.id}.mp4`);
-    const d = await buildVerticalVideo(pngPaths, slides, out, style.id);
-    durations[style.id] = d;
-    console.log(
-      `✓ reels_${style.id}.mp4 [${style.letter} ${style.label}] (${d.toFixed(1)}s)`,
-    );
+  for (const stale of ["reels_calm.mp4", "reels_snap.mp4", "reels_kinetic.mp4"]) {
+    const p = path.join(reelsDir, stale);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
   }
-
-  const chosen = path.join(reelsDir, `reels_${selected}.mp4`);
-  const main = path.join(reelsDir, "reels.mp4");
-  fs.copyFileSync(chosen, main);
+  const duration = await buildVerticalVideo(
+    pngPaths,
+    slides,
+    path.join(reelsDir, "reels.mp4"),
+    selected,
+  );
+  const style = videoStyleById(selected);
+  console.log(
+    `✓ reels.mp4 [${style.letter} ${style.label}] (${duration.toFixed(1)}s)`,
+  );
   fs.writeFileSync(
     path.join(reelsDir, "style.json"),
     JSON.stringify(
@@ -213,8 +266,8 @@ export async function buildAllVideoStyles(
           letter: s.letter,
           label: s.label,
           blurb: s.blurb,
-          file: `reels_${s.id}.mp4`,
-          duration: durations[s.id],
+          file: s.id === selected ? "reels.mp4" : null,
+          duration: s.id === selected ? duration : null,
         })),
       },
       null,
@@ -222,8 +275,23 @@ export async function buildAllVideoStyles(
     ) + "\n",
     "utf8",
   );
+  return { duration, selected };
+}
 
-  return { durations, selected };
+/** @deprecated 선택 스타일 1개만 생성 */
+export async function buildAllVideoStyles(
+  pngPaths: string[],
+  slides: Slide[],
+  reelsDir: string,
+  preferred: VideoStyleId | string = "calm",
+): Promise<{ durations: Record<string, number>; selected: VideoStyleId }> {
+  const { duration, selected } = await buildSelectedVideoStyle(
+    pngPaths,
+    slides,
+    reelsDir,
+    preferred,
+  );
+  return { durations: { [selected]: duration }, selected };
 }
 
 export function ensureDir(dir: string) {

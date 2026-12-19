@@ -24,8 +24,10 @@ export type Typo = {
   letterSpacing: number;
   /** 제목 크기 배율 */
   titleSizeScale: number;
-  /** 본문 크기 배율 */
+  /** 본문·설명(note) 크기 배율 */
   bodySizeScale: number;
+  /** 작은 글씨(label·lead·pron·meaning·ref·cta·handle) 배율 */
+  subSizeScale: number;
 };
 
 export const FONT_FAMILY_IDS: FontFamilyId[] = [
@@ -63,8 +65,9 @@ export const DEFAULT_TYPO: Typo = {
   titleLineHeight: 1.32,
   bodyLineHeight: 1.6,
   letterSpacing: -0.02,
-  titleSizeScale: 1.05,
-  bodySizeScale: 1.05,
+  titleSizeScale: 1.1,
+  bodySizeScale: 1.15,
+  subSizeScale: 1.15,
 };
 
 const FONT_CSS: Record<FontFamilyId, string> = {
@@ -143,15 +146,22 @@ export function normalizeTypo(
       typeof raw.titleSizeScale === "number"
         ? raw.titleSizeScale
         : base.titleSizeScale,
-      0.8,
-      1.4,
+      0.7,
+      2,
     ),
     bodySizeScale: clampScale(
       typeof raw.bodySizeScale === "number"
         ? raw.bodySizeScale
         : base.bodySizeScale,
-      0.85,
-      1.4,
+      0.7,
+      2,
+    ),
+    subSizeScale: clampScale(
+      typeof raw.subSizeScale === "number"
+        ? raw.subSizeScale
+        : base.subSizeScale,
+      0.7,
+      2,
     ),
   };
 }
@@ -171,6 +181,10 @@ export function scaleTitlePx(basePx: number, typo: Typo): number {
 
 export function scaleBodyPx(basePx: number, typo: Typo): number {
   return Math.round(basePx * typo.bodySizeScale);
+}
+
+export function scaleSubPx(basePx: number, typo: Typo): number {
+  return Math.round(basePx * (typo.subSizeScale ?? 1.15));
 }
 
 export function titleTextStyle(typo: Typo): {

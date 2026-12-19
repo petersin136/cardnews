@@ -50,7 +50,7 @@ export const PLATFORM_PROFILES: Record<PlatformId, PlatformProfile> = {
     label: "인스타 피드 (2030)",
     short: "인스타",
     ageBand: "2030",
-    badge: "2030 에디토리얼: 선택한 명조·조판 유지 · 1080×1350 저장용 카드",
+    badge: "2030 에디토리얼: 선택한 명조·조판 유지 · 1080×1350 카드",
     layoutMode: "feed",
     typo: {},
     textAlign: "start",
@@ -61,7 +61,7 @@ export const PLATFORM_PROFILES: Record<PlatformId, PlatformProfile> = {
     label: "릴스 (2030)",
     short: "릴스",
     ageBand: "2030",
-    badge: "2030 감성 숏폼: 에디토리얼 명조 유지 · A/B/C 모션 30~36초 호흡",
+    badge: "1080×1920 단일 모션 · 약 19.2초 · 무음. 쇼츠·틱톡과 같은 파일",
     layoutMode: "vertical",
     typo: {},
     textAlign: "start",
@@ -101,8 +101,7 @@ export const PLATFORM_PROFILES: Record<PlatformId, PlatformProfile> = {
     label: "유튜브 쇼츠",
     short: "쇼츠",
     ageBand: "3060",
-    badge:
-      "쇼츠 UI 안전영역: 하단 440px·우측 140px 비움 · 자막 +15% 확대",
+    badge: "릴스 마스터와 같은 1080×1920 무음 영상",
     layoutMode: "shorts",
     typo: {
       titleSizeMul: 1.15,
@@ -136,8 +135,7 @@ export const PLATFORM_PROFILES: Record<PlatformId, PlatformProfile> = {
     label: "틱톡 (1020)",
     short: "틱톡",
     ageBand: "1020",
-    badge:
-      "1020 세대 맞춤: 프리텐다드 굵은 고딕 자동 적용 · 19초 빠른 템포 숏폼",
+    badge: "릴스 마스터와 같은 1080×1920 무음 영상",
     layoutMode: "vertical",
     typo: {
       fontFamily: "pretendard",
@@ -178,13 +176,18 @@ export function applyProfileTypo(
 
   const titleSizeScale = clamp(
     step(base.titleSizeScale * (t.titleSizeMul ?? 1)),
-    0.8,
-    1.65,
+    0.7,
+    2,
   );
   const bodySizeScale = clamp(
     step(base.bodySizeScale * (t.bodySizeMul ?? 1)),
-    0.85,
-    1.65,
+    0.7,
+    2,
+  );
+  const subSizeScale = clamp(
+    step((base.subSizeScale ?? 1.15) * (t.bodySizeMul ?? 1)),
+    0.7,
+    2,
   );
 
   return {
@@ -197,6 +200,7 @@ export function applyProfileTypo(
       typeof t.letterSpacing === "number" ? t.letterSpacing : base.letterSpacing,
     titleSizeScale: Number(titleSizeScale.toFixed(2)),
     bodySizeScale: Number(bodySizeScale.toFixed(2)),
+    subSizeScale: Number(subSizeScale.toFixed(2)),
   };
 }
 

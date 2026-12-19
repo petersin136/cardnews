@@ -2,6 +2,8 @@ import React from "react";
 import { useLayout } from "./LayoutContext.js";
 import { ts } from "./layoutMode.js";
 import { fonts, type ThemeColors } from "./theme.js";
+import { scaleSubPx } from "./typo.js";
+import { useTypo } from "./TypoContext.js";
 
 /** " → “ ” , ' → ‘ ’ */
 export function curlyQuotes(input: string): string {
@@ -129,13 +131,14 @@ export function Lead({
   marginBottom: number;
 }) {
   const L = useLayout();
+  const typo = useTypo();
   if (!text) return null;
   return (
     <div
       style={{
         fontFamily: fonts.label,
-        fontSize: ts("lead", L.fontScale),
-        fontWeight: 500,
+        fontSize: scaleSubPx(ts("lead", L.fontScale), typo),
+        fontWeight: 600,
         color: colors.accent,
         lineHeight: 1.35,
         marginBottom,
